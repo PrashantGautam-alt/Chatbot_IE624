@@ -14,6 +14,8 @@ A real-time voice agent that holds a natural, open-ended **Bengali** conversatio
 
 IE624 course project by **Prashant Gautam** (24B4526) and **Vaibhav Negi** (24B4503).
 
+**Repository:** <https://github.com/PrashantGautam-alt/Chatbot_IE624/tree/main>
+
 ---
 
 ## How it works
@@ -63,8 +65,8 @@ conversation is recorded for research.
 ## Quick start
 
 ```bash
-git clone <this-repo-url> bengali-voice-agent
-cd bengali-voice-agent
+git clone https://github.com/PrashantGautam-alt/Chatbot_IE624.git
+cd Chatbot_IE624
 
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
@@ -164,7 +166,7 @@ cd experiments/phase0
 ## Project structure
 
 ```
-bengali-voice-agent/
+Chatbot_IE624/
 ├── run.sh                      start the server
 ├── requirements.txt
 ├── .env.example                copy to .env and add your key
