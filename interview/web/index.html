@@ -1,0 +1,1081 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bengali Voice Assistant</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;400;500;600&family=Noto+Sans+Bengali:wght@300;400;500;600&family=Noto+Sans+Devanagari:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#000000; --text:#f6f1ed; --muted:rgba(246,241,237,.58); --faint:rgba(246,241,237,.3);
+  --orange:#35e0c2; --orange2:#7fd6ff; --glass:rgba(12,16,18,.62); --line:rgba(255,255,255,.085);
+  --font:"Inter Tight","Noto Sans Bengali","Noto Sans Devanagari",system-ui,-apple-system,sans-serif;
+  --orb:min(220px,24vh); --lvl:0;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--text);font-family:var(--font);overflow:hidden;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* background glow + grain */
+.bg{position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:
+    radial-gradient(40% 32% at 50% 42%, rgba(40,140,150,.10), transparent 70%),
+    #000}
+.grain{position:fixed;inset:0;z-index:1;pointer-events:none;opacity:.035;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+
+/* layout */
+.app{position:relative;z-index:2;height:100%;display:grid;grid-template-columns:minmax(0,1fr) 0}
+.app.show-panel{grid-template-columns:minmax(0,1fr) 420px}
+.stage{display:flex;flex-direction:column;height:100%;min-width:0}
+header{display:flex;align-items:center;justify-content:space-between;padding:22px 28px}
+.brand{display:flex;align-items:center;gap:12px}
+.mini{width:34px;height:34px;border-radius:50%;flex:none;
+  background:radial-gradient(circle at 50% 45%,#13806f 0 46%,transparent 50%),
+    conic-gradient(from 20deg,#ff9a3c,#ffd23f,#ff5fa2,#ff3b3b,#7b5cff,#2ad4ff,#36e0b0,#ff9a3c);
+  box-shadow:0 0 16px rgba(80,200,220,.35)}
+.brand b{display:block;font-weight:500;font-size:15px;letter-spacing:-.01em}
+.brand span{font-size:12.5px;color:var(--muted)}
+.hright{display:flex;align-items:center;gap:10px}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:var(--glass);
+  border:1px solid var(--line);font-size:13px;color:var(--muted);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.pill .dot{width:7px;height:7px;border-radius:50%;background:#8b8580}
+body[data-s=ready] .pill .dot{background:#f6f1ed}
+body[data-s=listening] .pill .dot{background:var(--orange);box-shadow:0 0 10px var(--orange);animation:blink 1s infinite}
+body[data-s=thinking] .pill .dot, body[data-s=connecting] .pill .dot{background:#ffc078;animation:blink .7s infinite}
+body[data-s=speaking] .pill .dot{background:var(--orange2);box-shadow:0 0 10px var(--orange2)}
+body[data-s=done] .pill .dot{background:#4ade80}
+@keyframes blink{50%{opacity:.3}}
+.iconbtn{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;flex:none;cursor:pointer;
+  background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);transition:background .2s}
+.iconbtn:hover{background:rgba(255,255,255,.1)}
+.iconbtn.on{background:rgba(42,212,190,.22);border-color:rgba(42,212,255,.4)}
+
+main{flex:1;min-height:0;position:relative}
+.view{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:0 32px;text-align:center;opacity:0;pointer-events:none;transition:opacity .45s ease}
+.view.on{opacity:1;pointer-events:auto}
+
+/* home */
+h1{font-weight:400;font-size:clamp(40px,5vw,68px);line-height:1.02;letter-spacing:-.035em;max-width:900px}
+h1 .glow{background:linear-gradient(100deg,#ffb15c 0%,#ff6fb0 30%,#a98bff 58%,#5fd8ff 82%,#62e8bf 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;background-size:200% 100%;animation:sheen 9s ease-in-out infinite}
+@keyframes sheen{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+.orbwrap.home-orb{--orb:min(150px,17vh);margin-bottom:22px}
+.orbwrap.home-orb::before{inset:-50px}
+.bnsub{margin-top:16px;font-size:clamp(17px,1.6vw,21px);color:var(--muted);font-weight:300}
+.cards{display:flex;gap:14px;margin-top:36px;flex-wrap:wrap;justify-content:center}
+.card{width:220px;min-height:132px;padding:18px;border-radius:20px;text-align:left;display:flex;flex-direction:column;justify-content:space-between;
+  background:linear-gradient(rgba(9,12,14,.82),rgba(9,12,14,.82)) padding-box,
+    linear-gradient(140deg,rgba(255,154,60,.38),rgba(255,95,162,.12) 40%,rgba(42,212,255,.12) 65%,rgba(60,224,168,.38)) border-box;
+  border:1px solid transparent;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);transition:transform .2s,box-shadow .2s}
+.card:hover{transform:translateY(-2px);box-shadow:0 10px 40px rgba(42,212,255,.10)}
+.card svg{width:18px;height:18px;fill:#ff9a3c;stroke:none;filter:drop-shadow(0 0 6px currentColor)}
+.card:nth-child(1) svg{fill:#ff9a3c;color:rgba(255,154,60,.6)}.card:nth-child(2) svg{fill:#ff6fb0;color:rgba(255,111,176,.6)}.card:nth-child(3) svg{fill:#4fd6ff;color:rgba(79,214,255,.6)}
+.card b{display:block;font-weight:500;font-size:15px;margin-top:22px}
+.card span{display:block;font-size:13px;color:var(--muted);margin-top:4px;line-height:1.4}
+.cta{margin-top:40px;display:inline-flex;align-items:center;gap:10px;padding:17px 30px;border-radius:999px;border:0;cursor:pointer;
+  font-size:16px;font-weight:500;color:#fff;background:linear-gradient(120deg,#ff9a3c,#ff5fa2 35%,#8a5cff 65%,#2ad4ff);
+  box-shadow:0 12px 40px rgba(255,95,162,.28),0 6px 30px rgba(42,212,255,.22),inset 0 1px 0 rgba(255,255,255,.35);transition:transform .15s,box-shadow .2s}
+.cta:hover{transform:translateY(-1px);box-shadow:0 16px 50px rgba(255,95,162,.4),0 8px 40px rgba(42,212,255,.32),inset 0 1px 0 rgba(255,255,255,.35)}
+.fine{margin-top:22px;font-size:12px;color:var(--faint)}
+
+/* live: orb + words. The character orb: glassy teal core, two pill eyes, swirling rainbow rims (27 Nov) */
+.orbwrap{position:relative;width:calc(var(--orb) + 40px);height:calc(var(--orb) + 40px);display:grid;place-items:center;margin-bottom:26px}
+.orbwrap::before{content:"";position:absolute;inset:-60px;border-radius:50%;
+  background:radial-gradient(circle,rgba(60,170,200,.16),rgba(255,90,160,.06) 45%,transparent 66%);filter:blur(10px);
+  transform:scale(calc(.85 + var(--lvl)*.6));transition:transform .08s linear}
+.orb{position:relative;width:var(--orb);height:var(--orb);
+  transform:scale(calc(1 + var(--lvl)*.12));transition:transform .08s linear;animation:wobble 7s ease-in-out infinite}
+.orb .rim{position:absolute;inset:0;border-radius:50%;
+  background:conic-gradient(from 0deg,#ff9a3c,#ffd23f 12%,#ff6fb0 26%,#ff3b4e 36%,#a35cff 50%,#2f8cff 62%,#2ad4ff 74%,#3ce0a8 86%,#ff9a3c);
+  -webkit-mask:radial-gradient(closest-side,transparent 70%,#000 76%,#000 88%,transparent 100%);
+          mask:radial-gradient(closest-side,transparent 70%,#000 76%,#000 88%,transparent 100%);
+  filter:blur(5px) saturate(1.25);mix-blend-mode:screen;animation:spin 6s linear infinite}
+.orb .r2{inset:-4% -2% -1% -5%;opacity:.85;filter:blur(9px) saturate(1.3);animation:spin2 9s linear infinite}
+.orb .r3{inset:6% -8% 2% 0;opacity:.5;filter:blur(10px);z-index:1;transform:rotate(30deg) scaleY(.82);animation:spin3 12s linear infinite}
+.orb .core{position:absolute;inset:14%;border-radius:50%;overflow:hidden;
+  background:radial-gradient(circle at 50% 38%,#1b9a86 0%,#0f6f62 42%,#08483f 72%,#03221e 100%);
+  box-shadow:inset 0 0 26px rgba(150,255,230,.18),inset 0 -18px 40px rgba(0,20,18,.7),0 0 30px rgba(40,200,190,.25)}
+.orb .core::before{content:"";position:absolute;left:-10%;right:-10%;top:58%;height:30%;border-radius:50%;
+  background:linear-gradient(180deg,rgba(120,230,220,.22),transparent);transform:rotate(-8deg);filter:blur(2px)}
+.orb .core::after{content:"";position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 30% 22%,rgba(255,255,255,.22),transparent 30%)}
+.orb .eyes{position:absolute;left:50%;top:47%;display:flex;gap:calc(var(--orb)*.1);transform:translate(-50%,-50%);
+  animation:look 8s ease-in-out infinite;z-index:2}
+.orb .eyes b{display:block;width:calc(var(--orb)*.052);height:calc(var(--orb)*.14);border-radius:999px;background:#fff;
+  box-shadow:0 0 10px rgba(255,255,255,.55);transform-origin:center;animation:blinkeye 4.6s infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes spin2{from{transform:rotate(120deg)}to{transform:rotate(-240deg)}}
+@keyframes spin3{from{transform:rotate(30deg) scaleY(.82)}to{transform:rotate(390deg) scaleY(.82)}}
+@keyframes wobble{0%,100%{border-radius:50%;translate:0 0}33%{translate:0 -4px}66%{translate:0 3px}}
+@keyframes look{0%,18%{translate:0 0}24%,40%{translate:14% -6%}46%,62%{translate:-14% 4%}68%,100%{translate:0 0}}
+@keyframes blinkeye{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+/* states */
+body[data-s=listening] .orb .eyes b{height:calc(var(--orb)*.165);box-shadow:0 0 16px rgba(255,255,255,.8)}
+body[data-s=listening] .orb .eyes{animation:none}
+body[data-s=listening] .orb .rim{animation-duration:4s}
+body[data-s=thinking] .orb .rim, body[data-s=connecting] .orb .rim{animation-duration:1.4s}
+body[data-s=thinking] .orb .r2, body[data-s=connecting] .orb .r2{animation-duration:2s}
+body[data-s=thinking] .orb .eyes, body[data-s=connecting] .orb .eyes{animation:look 1.8s ease-in-out infinite}
+body[data-s=thinking] .orbwrap, body[data-s=connecting] .orbwrap{animation:breathe 1.5s ease-in-out infinite}
+body[data-s=speaking] .orb .eyes b{transform:scaleY(calc(1 - var(--lvl)*.35));animation:none}
+body[data-s=speaking] .orb .rim{animation-duration:3s;filter:blur(5px) saturate(1.5) brightness(calc(1 + var(--lvl)*.6))}
+body[data-s=done] .orb{filter:saturate(.6) brightness(.85)}
+body[data-s=done] .orb .eyes b{transform:scaleY(.18);animation:none}
+@keyframes breathe{50%{transform:scale(.93)}}
+.caption{font-size:13px;color:var(--muted);letter-spacing:.01em;margin-bottom:14px;min-height:1.2em}
+body[data-s=listening] .caption{color:var(--orange2)}
+.you{font-size:14.5px;color:var(--muted);max-width:680px;margin-bottom:14px;min-height:1.3em;line-height:1.45}
+.you b{color:var(--orange2);font-weight:500;margin-right:6px}
+.big{max-width:820px;font-size:clamp(24px,2.7vw,36px);font-weight:400;line-height:1.38;letter-spacing:-.012em;min-height:2.8em}
+.big.m{font-size:clamp(21px,2.2vw,29px)}
+.big.s{font-size:clamp(18px,1.75vw,23px);line-height:1.45}
+.big span{opacity:.18;filter:blur(3px);transition:opacity .4s ease,filter .4s ease}
+.big span.on{opacity:1;filter:none}
+
+/* controls */
+.controls{padding:8px 28px 30px;display:flex;flex-direction:column;align-items:center;gap:14px;
+  opacity:0;pointer-events:none;transition:opacity .4s}
+body.is-live .controls{opacity:1;pointer-events:auto}
+.row{display:flex;align-items:center;gap:34px}
+.mic{position:relative;width:84px;height:84px;border-radius:50%;border:0;cursor:pointer;display:grid;place-items:center;color:#fff;
+  background:radial-gradient(circle at 50% 30%,#22b39b,#0f6f62 55%,#063a33);
+  box-shadow:0 0 0 10px rgba(0,0,0,.55),0 0 0 11px rgba(255,255,255,.09),0 0 0 13px rgba(255,255,255,0),0 0 34px rgba(42,212,255,.35),0 0 60px rgba(255,95,162,.18);transition:transform .15s,filter .2s}
+.mic svg{width:28px;height:28px;stroke-width:2}
+.mic:hover:not(:disabled){transform:scale(1.05)}
+.mic:disabled{filter:grayscale(.7) brightness(.55);cursor:not-allowed}
+.mic .ring{position:absolute;inset:-16px;border-radius:50%;border:2px solid rgba(42,212,255,.7);opacity:0}
+.mic.rec{background:radial-gradient(circle at 50% 30%,#ffffff,#d6fff6 60%,#8ef0dc);color:#063a33}
+.mic.rec .ring{animation:ping 1.3s ease-out infinite}
+.mic .i-stop{display:none}.mic.rec .i-mic{display:none}.mic.rec .i-stop{display:block}
+@keyframes ping{0%{transform:scale(.88);opacity:1}100%{transform:scale(1.4);opacity:0}}
+.hint{font-size:12.5px;color:var(--faint);min-height:1.2em}
+.typebar{display:none;align-items:center;gap:8px;width:min(620px,100%);padding:6px 6px 6px 18px;border-radius:999px;
+  background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.typebar.on{display:flex}
+.typebar input{flex:1;background:none;border:0;outline:0;color:var(--text);font:inherit;font-size:15px;padding:8px 0}
+.typebar input::placeholder{color:var(--faint)}
+.sendbtn{width:38px;height:38px;border-radius:50%;border:0;cursor:pointer;display:grid;place-items:center;color:#fff;background:linear-gradient(120deg,#ff9a3c,#ff5fa2 35%,#8a5cff 65%,#2ad4ff)}
+.sendbtn:disabled{opacity:.4;cursor:not-allowed}
+.sendbtn svg{width:17px;height:17px}
+
+/* side panel */
+.panel{display:none;flex-direction:column;margin:16px 16px 16px 0;min-height:0;border-radius:26px;overflow:hidden;
+  background:radial-gradient(120% 40% at 50% 0%,rgba(42,212,255,.07),transparent 60%) padding-box,
+    linear-gradient(rgba(7,9,11,.86),rgba(7,9,11,.86)) padding-box,linear-gradient(150deg,rgba(255,154,60,.34),rgba(255,95,162,.10) 35%,rgba(42,212,255,.10) 65%,rgba(60,224,168,.34)) border-box;
+  border:1px solid transparent;backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px)}
+.app.show-panel .panel{display:flex}
+.ph{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 16px 12px}
+.tabs{display:flex;gap:2px;padding:4px;background:rgba(255,255,255,.05);border-radius:999px}
+.tab{position:relative;background:none;border:0;color:var(--muted);padding:8px 14px;border-radius:999px;font-size:13px;cursor:pointer;transition:background .2s,color .2s}
+.tab.on{background:rgba(255,255,255,.09);color:var(--text)}
+.tab.on::after{content:"";position:absolute;left:30%;right:30%;bottom:3px;height:2px;border-radius:2px;background:linear-gradient(90deg,#ff9a3c,#ff5fa2,#8a5cff,#2ad4ff)}
+.tab small{margin-left:5px;font-size:11.5px;color:var(--orange2)}
+.tab[hidden]{display:none}
+.ph .iconbtn{width:34px;height:34px}
+.ph .iconbtn svg{width:16px;height:16px}
+.tabbody{display:none;flex:1;min-height:0;overflow-y:auto;padding:6px 18px 20px}
+.tabbody.on{display:block}
+.tabbody::-webkit-scrollbar{width:6px}.tabbody::-webkit-scrollbar-thumb{background:rgba(42,212,255,.18);border-radius:6px}
+.empty{color:var(--faint);font-size:13.5px;text-align:center;padding:60px 20px}
+.msg{display:flex;gap:10px;margin-bottom:14px;align-items:flex-start;animation:rise .35s ease}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}}
+.msg .av{flex:none;width:22px;height:22px;border-radius:50%;margin-top:7px;
+  background:radial-gradient(circle at 50% 45%,#13806f 0 46%,transparent 50%),conic-gradient(#ff9a3c,#ffd23f,#ff5fa2,#7b5cff,#2ad4ff,#36e0b0,#ff9a3c);box-shadow:0 0 10px rgba(42,200,220,.45)}
+.msg .b{padding:10px 14px;border-radius:18px;border-top-left-radius:6px;font-size:14.5px;line-height:1.52;max-width:86%;text-align:left;
+  background:linear-gradient(rgba(16,20,23,.92),rgba(16,20,23,.92)) padding-box,linear-gradient(150deg,rgba(255,154,60,.34),rgba(255,95,162,.10) 35%,rgba(42,212,255,.10) 65%,rgba(60,224,168,.34)) border-box;border:1px solid transparent}
+.msg.me{justify-content:flex-end}
+.msg.me .b{background:linear-gradient(135deg,#169a85,#0f6f8f 60%,#3b4fae);border:0;box-shadow:0 6px 24px rgba(42,212,255,.12);color:#fff;border-radius:18px;border-top-right-radius:6px}
+.msg .via{display:block;font-size:11px;opacity:.75;margin-top:3px}
+.working{font-size:12px;color:var(--faint);margin:-4px 0 14px 32px;animation:blink 1.2s infinite}
+.ftop{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-top:4px}
+.progress{height:4px;background:rgba(255,255,255,.08);border-radius:4px;overflow:hidden;margin:10px 0 8px}
+.progress i{display:block;height:100%;width:0;background:linear-gradient(120deg,#ff9a3c,#ff5fa2 35%,#8a5cff 65%,#2ad4ff);transition:width .6s ease}
+.fact{display:flex;gap:12px;padding:13px 0;border-top:1px solid var(--line);text-align:left}
+.fact:first-child{border-top:0}
+.ck{flex:none;width:20px;height:20px;border-radius:50%;border:1.5px solid rgba(255,255,255,.25);display:grid;place-items:center;margin-top:1px;transition:all .3s}
+.ck svg{width:12px;height:12px;stroke-width:3;color:#fff}
+.fact.ok .ck{background:var(--orange);border-color:var(--orange);box-shadow:0 0 12px rgba(42,212,190,.6)}
+.fact.pop{animation:pop .9s ease}
+@keyframes pop{0%{background:rgba(42,212,190,.18)}100%{background:transparent}}
+.fl{font-size:13px;font-weight:500}
+.fl small{font-weight:400;color:var(--muted);margin-left:6px;font-size:12.5px}
+.tag{font-size:10.5px;color:var(--muted);margin-left:7px;padding:1px 7px;border-radius:6px;background:rgba(255,255,255,.07)}
+.fv{font-size:14.5px;margin-top:3px}.fv.pend{color:var(--faint);font-size:13px}
+.fe{font-size:12.5px;color:var(--muted);font-style:italic;margin-top:2px}
+.note{font-size:12px;color:var(--faint);margin-top:16px;line-height:1.45;text-align:left}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 12px}
+.chips span{font-size:12px;padding:5px 10px;border-radius:999px;background:rgba(42,212,190,.14);color:#a8f3e6;border:1px solid rgba(42,212,255,.25)}
+.srow{padding:12px 0;border-top:1px solid var(--line);text-align:left}
+.srow:first-of-type{border-top:0}
+.srow .sl{font-size:12px;color:var(--muted)}
+.srow .sv{font-size:15px;margin-top:2px}
+.srow.miss .sv{color:var(--faint);font-size:13.5px}
+.srow .se{font-size:12.5px;color:var(--muted);font-style:italic;margin-top:2px}
+.bnsum{white-space:pre-wrap;font-size:14px;line-height:1.6;margin-top:12px;padding:12px 14px;border-radius:14px;background:linear-gradient(rgba(14,18,21,.95),rgba(14,18,21,.95)) padding-box,linear-gradient(150deg,rgba(255,154,60,.34),rgba(255,95,162,.10) 35%,rgba(42,212,255,.10) 65%,rgba(60,224,168,.34)) border-box;border:1px solid transparent;text-align:left}
+.ghost{margin-top:14px;padding:10px 16px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.05);cursor:pointer;font-size:13px}
+.ghost:hover{background:rgba(42,212,255,.1);border-color:rgba(42,212,255,.35)}
+
+.toast{position:fixed;top:20px;left:50%;z-index:10;transform:translate(-50%,-20px);opacity:0;pointer-events:none;transition:all .3s;
+  padding:11px 18px;border-radius:14px;font-size:13.5px;background:rgba(60,14,8,.92);border:1px solid rgba(255,120,90,.35);color:#ffd9cf}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+
+/* observer captions (D28) */
+.tr{display:block;font-size:.8em;line-height:1.45;color:var(--muted);margin-top:4px;font-weight:300}
+.tr:empty{display:none}
+body.caps-off .tr{display:none}
+.msg.me .tr{color:rgba(255,255,255,.82)}
+.tr.heard::before{content:"heard: ";opacity:.7;font-size:.9em}
+.bigtr{max-width:820px;font-size:clamp(15px,1.4vw,19px);color:var(--muted);margin-top:10px;min-height:1.3em;line-height:1.45}
+.youtr{display:block;font-size:13px;color:var(--faint);margin-top:2px}
+/* Captions on: the caption (Hindi/English) is the BIG line, Bengali becomes the small grey line under it
+   (Prashant, 26 Nov: observers read the caption). Captions off or translation failed: Bengali stays big. */
+body:not(.caps-off) #live:not(.cap-failed) .big{order:2;font-size:clamp(15px,1.4vw,19px);color:var(--muted);font-weight:300;
+  line-height:1.45;min-height:1.3em;margin-top:12px;letter-spacing:0}
+body:not(.caps-off) #live:not(.cap-failed) .bigtr{order:1;font-size:clamp(24px,2.7vw,36px);color:var(--text);font-weight:400;
+  line-height:1.38;letter-spacing:-.012em;min-height:2.8em;margin-top:0}
+body:not(.caps-off) #live:not(.cap-failed) .bigtr.m{font-size:clamp(21px,2.2vw,29px)}
+body:not(.caps-off) #live:not(.cap-failed) .bigtr.s{font-size:clamp(18px,1.75vw,23px);line-height:1.45}
+.bigtr{transition:opacity .35s ease}
+.bigtr.pending{opacity:.35}
+body:not(.caps-off) #live:not(.cap-failed) .you{font-size:12.5px;color:var(--faint)}
+body:not(.caps-off) #live:not(.cap-failed) .you .youtr{font-size:15.5px;color:var(--text);margin-top:3px}
+/* "YOU SAID" / "HEARD" lines (Vaibhav, 27 Nov): bold blue label, then the words in light grey inside quotes, both lines alike */
+#live .you, body:not(.caps-off) #live:not(.cap-failed) .you{font-size:15px;color:rgba(246,241,237,.74)}
+#live .you .ylab{color:var(--orange2);font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin-right:8px}
+#live .you .ytxt, #live .you .youtr, body:not(.caps-off) #live:not(.cap-failed) .you .youtr{color:rgba(246,241,237,.74);font-size:15px;font-weight:400}
+#live .you .youtr{display:block;margin-top:5px}
+#live .you .youtr:has(.tr:empty){display:none}
+#live .you .youtr .tr{display:inline;font-size:inherit;line-height:inherit;margin:0;color:inherit;font-weight:inherit}
+body.caps-off #live .you .youtr{display:none}
+.capbtn{padding:8px 14px;border-radius:999px;font-size:13px;cursor:pointer;color:var(--muted);
+  background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.capbtn b{color:var(--text);font-weight:500}
+/* what the code decided + timing */
+.flags{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;margin:-8px 0 14px}
+.flags span{font-size:11.5px;padding:4px 9px;border-radius:999px;background:rgba(163,92,255,.13);color:#d9c6ff;border:1px solid rgba(190,140,255,.28)}
+.flags span.bad{background:rgba(255,80,60,.16);color:#ffb4a6;border-color:rgba(255,100,80,.35)}
+.meta{font-size:11px;color:var(--faint);margin:-8px 0 14px 32px}
+.danger{position:fixed;top:0;left:0;right:0;z-index:9;display:none;padding:12px 20px;text-align:center;font-size:14px;
+  background:linear-gradient(180deg,#b3160a,#7d0d04);color:#fff;box-shadow:0 6px 30px rgba(200,20,0,.5)}
+body.is-danger .danger{display:block}
+.typebar select{background:rgba(255,255,255,.06);color:var(--text);border:1px solid var(--line);border-radius:999px;padding:7px 10px;font:inherit;font-size:13px}
+.typebar select option{background:#0c1214}
+.recs{margin-top:16px;text-align:left}
+.recs h4{font-size:12.5px;font-weight:500;color:var(--muted);margin:14px 0 6px}
+.recs audio{width:100%;height:34px;margin:4px 0 2px;filter:invert(.9) hue-rotate(180deg)}
+.rturn{padding:10px 0;border-top:1px solid var(--line)}
+.rturn .rl{font-size:11.5px;color:var(--faint)}
+.rturn .rt{font-size:13.5px;margin:3px 0}
+.rturn .rt.bot{color:var(--muted)}
+.rturn .syn{font-size:10.5px;padding:1px 6px;border-radius:6px;background:rgba(163,92,255,.16);color:#d9c6ff;margin-left:6px}
+.sess{text-align:left}
+.sess .timer{display:flex;align-items:baseline;justify-content:space-between;margin-top:4px}
+.sess .timer b{font-size:30px;font-weight:500;letter-spacing:-.02em;font-variant-numeric:tabular-nums;
+  background:linear-gradient(100deg,#ffb15c,#ff6fb0 35%,#a98bff 65%,#5fd8ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.sess .timer span{font-size:12px;color:var(--muted)}
+.sess .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.sess .kv{padding:10px 12px;border-radius:12px;background:linear-gradient(rgba(14,18,21,.95),rgba(14,18,21,.95)) padding-box,linear-gradient(150deg,rgba(255,154,60,.34),rgba(255,95,162,.10) 35%,rgba(42,212,255,.10) 65%,rgba(60,224,168,.34)) border-box;border:1px solid transparent}
+.sess .kv small{display:block;font-size:11.5px;color:var(--muted)}
+.sess .kv b{font-size:15px;font-weight:500}
+.sess .tchips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 14px}
+.sess .tchips span{font-size:12px;padding:4px 9px;border-radius:999px;background:rgba(255,255,255,.06);color:var(--muted)}
+.sess .tchips span.now{background:rgba(42,212,190,.18);color:#a8f3e6;border:1px solid rgba(42,212,255,.3)}
+.about{margin:6px 0 12px;padding:12px 14px;border-radius:14px;background:linear-gradient(rgba(14,18,21,.95),rgba(14,18,21,.95)) padding-box,linear-gradient(150deg,rgba(255,154,60,.34),rgba(255,95,162,.10) 35%,rgba(42,212,255,.10) 65%,rgba(60,224,168,.34)) border-box;border:1px solid transparent;text-align:left}
+.about .al{font-size:12px;color:var(--muted)}
+.about .av2{font-size:14.5px;margin-top:3px}
+.about ul{margin:4px 0 0 16px;font-size:13px;color:var(--muted)}
+.about small{display:block;font-size:11px;color:var(--faint);margin-top:6px}
+.unc{font-size:10.5px;margin-left:7px;padding:1px 7px;border-radius:6px;background:rgba(163,92,255,.16);color:#d9c6ff}
+
+@media (max-width:980px){
+  .app,.app.show-panel{grid-template-columns:minmax(0,1fr)}
+  .panel{display:flex;position:fixed;top:0;right:0;bottom:0;width:min(420px,92vw);margin:0;border-radius:24px 0 0 24px;z-index:5;
+    transform:translateX(105%);transition:transform .35s ease}
+  .app.show-panel .panel{transform:none}
+  header{padding:16px}
+  .brand span{display:none}
+  .card{width:100%}
+  .row{gap:24px}
+}
+</style>
+</head>
+<body data-s="idle">
+<div class="bg"></div><div class="grain"></div>
+<div class="toast" id="toast"></div>
+<div class="danger" id="danger">The person said they may be in danger right now. The assistant told them to call the emergency number.</div>
+
+<div class="app" id="app">
+  <div class="stage">
+    <header>
+      <div class="brand"><div class="mini"></div><div><b>Bengali Voice Assistant</b><span>Understands any language, speaks Bengali</span></div></div>
+      <div class="hright">
+        <button class="capbtn" id="capBtn" title="Translation under the Bengali text, for observers who do not read Bengali">Captions: <b id="capName">हिन्दी</b></button>
+        <div class="pill"><span class="dot"></span><span id="statusText">Ready</span></div>
+        <button class="iconbtn" id="panelBtn" title="Show or hide details">
+          <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <section class="view on" id="home">
+        <div class="orbwrap home-orb"><div class="orb"><span class="rim r2"></span><span class="rim"></span><div class="core"></div><span class="rim r3"></span><span class="eyes"><b></b><b></b></span></div></div>
+        <h1>Let's have<br><span class="glow">a little chat</span></h1>
+        <p class="bnsub">চলুন, একটু গল্প করি</p>
+        <div class="cards">
+          <div class="card"><svg viewBox="0 0 24 24"><path d="M12 2c.6 4.6 2.4 7.4 10 10-7.6 2.6-9.4 5.4-10 10-.6-4.6-2.4-7.4-10-10 7.6-2.6 9.4-5.4 10-10z"/></svg>
+            <div><b>Speak in any language</b><span>Bengali, Hindi, English… it always answers in Bengali</span></div></div>
+          <div class="card"><svg viewBox="0 0 24 24"><path d="M12 2c.6 4.6 2.4 7.4 10 10-7.6 2.6-9.4 5.4-10 10-.6-4.6-2.4-7.4-10-10 7.6-2.6 9.4-5.4 10-10z"/></svg>
+            <div><b>A natural chat</b><span>Your day, food, films, festivals… whatever you like to talk about</span></div></div>
+          <div class="card"><svg viewBox="0 0 24 24"><path d="M12 2c.6 4.6 2.4 7.4 10 10-7.6 2.6-9.4 5.4-10 10-.6-4.6-2.4-7.4-10-10 7.6-2.6 9.4-5.4 10-10z"/></svg>
+            <div><b>About 10 minutes</b><span>Stop whenever you like</span></div></div>
+        </div>
+        <button class="cta" id="startBtn">Start conversation
+          <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+        <p class="fine">Test version. Conversations are logged for a university research project on Bengali speech.</p>
+      </section>
+
+      <section class="view" id="live">
+        <div class="orbwrap"><div class="orb"><span class="rim r2"></span><span class="rim"></span><div class="core"></div><span class="rim r3"></span><span class="eyes"><b></b><b></b></span></div></div>
+        <div class="caption" id="caption"></div>
+        <div class="you" id="you"></div>
+        <div class="big" id="big"></div>
+        <div class="bigtr tr" id="bigTr"></div>
+      </section>
+    </main>
+
+    <footer class="controls">
+      <div class="typebar" id="typebar">
+        <select id="ttsVoice" title="Which computer voice speaks the sentence (the person may speak any language; the assistant answers in Bengali)">
+          <option value="bn">Bengali</option><option value="hi">Hindi</option><option value="en">English</option></select>
+        <input id="ttsText" placeholder="Type a sentence. The computer voice speaks it for you." autocomplete="off">
+        <button class="sendbtn" id="ttsSend" title="Speak and send"><svg viewBox="0 0 24 24"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg></button>
+      </div>
+      <div class="row">
+        <button class="iconbtn" id="endBtn" title="New conversation">
+          <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
+        <button class="mic" id="micBtn" disabled title="Talk">
+          <span class="ring"></span>
+          <svg class="i-mic" viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M19 11a7 7 0 0 1-14 0M12 18v3"/></svg>
+          <svg class="i-stop" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+        </button>
+        <button class="iconbtn" id="kbBtn" title="Use the computer voice">
+          <svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg></button>
+      </div>
+      <div class="hint" id="hint"></div>
+    </footer>
+  </div>
+
+  <aside class="panel" id="panel">
+    <div class="ph">
+      <div class="tabs">
+        <button class="tab on" data-t="chat">Conversation</button>
+        <button class="tab" data-t="facts">Session<small id="factCount"></small></button>
+        <button class="tab" data-t="sum" id="sumTab" hidden>Summary</button>
+      </div>
+      <button class="iconbtn" id="closePanel" title="Hide"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="tabbody on" id="t-chat"></div>
+    <div class="tabbody" id="t-facts">
+      <div class="sess" id="sess"></div>
+      <div class="about" id="about"></div>
+      <p class="note">The topic plan, timing and the notes about the person are kept by our code for this conversation only.</p>
+    </div>
+    <div class="tabbody" id="t-sum"></div>
+  </aside>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const CHECK = '<svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg>';
+const LABEL = {idle:'Ready', connecting:'Connecting', speaking:'Speaking', ready:'Your turn', listening:'Listening', thinking:'Thinking', done:'Complete'};
+
+let ctx, outAn, micAn, levelSrc = null, micStream = null, rec = null, chunks = [], recStart = 0, curSrc = null;
+let stats = null, statsAt = 0, revealId = 0, lvl = 0, epoch = 0;
+const tbuf = new Uint8Array(512);
+
+/* ---------- state ---------- */
+function setState(s, cap) {
+  document.body.dataset.s = s;
+  $('#statusText').textContent = LABEL[s] || s;
+  if (cap !== undefined) $('#caption').textContent = cap;
+  const mic = $('#micBtn');
+  mic.disabled = !(s === 'ready' || s === 'listening');
+  mic.classList.toggle('rec', s === 'listening');
+  $('#ttsSend').disabled = s !== 'ready';
+  $('#hint').textContent = s === 'listening' ? 'Press again (or release Space) to send'
+    : s === 'ready' ? 'Press the mic, or hold Space, to talk'
+    : s === 'done' ? 'Press the restart button for a new conversation' : '';
+}
+function showView(v) {
+  $('#home').classList.toggle('on', v === 'home');
+  $('#live').classList.toggle('on', v === 'live');
+  document.body.classList.toggle('is-live', v === 'live');
+}
+let tt;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 5000); }
+
+/* ---------- observer captions (D28) ---------- */
+const CAP_NAME = {hi: 'हिन्दी', en: 'English', off: 'Off'};
+let capLang = 'hi';
+try { capLang = localStorage.getItem('capLang') || 'hi'; } catch (e) {}
+const capCache = new Map();
+function setCapLang(l) {
+  capLang = l; $('#capName').textContent = CAP_NAME[l];
+  document.body.classList.toggle('caps-off', l === 'off');
+  try { localStorage.setItem('capLang', l); } catch (e) {}
+  capAll();
+}
+// el: an element with class "tr" and data-src = the Bengali text. Fills it with the caption (not awaited:
+// runs in parallel with the voice playing). Failure = no caption, never an error for the conversation.
+async function fillCaps(els) {
+  els = els.filter(e => e && e.dataset.src);
+  if (capLang === 'off' || !els.length) return;
+  const lang = capLang, need = [];
+  els.forEach(e => { const c = capCache.get(lang + '|' + e.dataset.src); if (c !== undefined) e.textContent = c; else need.push(e); });
+  if (!need.length) { bigCapState(); return; }
+  const texts = [...new Set(need.map(e => e.dataset.src))];
+  try {
+    const r = await post('/api/translate', JSON.stringify({texts, lang}), true);
+    texts.forEach((t, i) => { if (r.captions[i]) capCache.set(lang + '|' + t, r.captions[i]); });
+  } catch (e) {}
+  if (lang !== capLang) return;
+  need.forEach(e => { e.textContent = capCache.get(lang + '|' + e.dataset.src) || ''; });
+  bigCapState();
+}
+// size + fallback for the big caption line: long text gets a smaller size; an empty caption (failed) -> Bengali big again
+function bigCapState() {
+  const el = $('#bigTr'), n = el.textContent.length;
+  el.classList.remove('pending');
+  el.classList.toggle('m', n > 75 && n <= 150); el.classList.toggle('s', n > 150);
+  $('#live').classList.toggle('cap-failed', !!el.dataset.src && !el.textContent);
+}
+function capAll() { fillCaps([...document.querySelectorAll('.tr[data-src]')]); }
+function capEl(el, text) {
+  el.dataset.src = text || ''; el.textContent = '';
+  if (el.id === 'bigTr') { el.classList.toggle('pending', !!text); $('#live').classList.remove('cap-failed'); }
+  fillCaps([el]).then(() => { if (el.id === 'bigTr') bigCapState(); });
+}
+$('#capBtn').onclick = () => setCapLang({hi: 'en', en: 'off', off: 'hi'}[capLang]);
+
+/* ---------- audio + orb ---------- */
+function ensureCtx() {
+  if (ctx) return;
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+  outAn = ctx.createAnalyser(); outAn.fftSize = 512; outAn.connect(ctx.destination);
+  micAn = ctx.createAnalyser(); micAn.fftSize = 512;          // not connected to speakers (no echo)
+  requestAnimationFrame(loop);
+}
+function loop() {
+  let v = 0;
+  if (levelSrc) {
+    levelSrc.getByteTimeDomainData(tbuf);
+    let s = 0; for (let i = 0; i < tbuf.length; i++) { const d = (tbuf[i] - 128) / 128; s += d * d; }
+    v = Math.min(1, Math.sqrt(s / tbuf.length) * 5);
+  }
+  lvl = lvl * .75 + v * .25;
+  document.documentElement.style.setProperty('--lvl', lvl.toFixed(3));
+  requestAnimationFrame(loop);
+}
+function reveal(text, dur) {
+  const id = ++revealId, big = $('#big'), n = String(text || '').length;
+  big.innerHTML = '';
+  big.className = 'big' + (n > 150 ? ' s' : n > 75 ? ' m' : '');
+  const spans = String(text || '').split(/\s+/).filter(Boolean).map(w => {
+    const s = document.createElement('span'); s.textContent = w + ' '; big.appendChild(s); return s;
+  });
+  if (!dur) { spans.forEach(s => s.classList.add('on')); return; }
+  const step = (dur * 1000 * .9) / Math.max(1, spans.length);
+  spans.forEach((s, i) => setTimeout(() => { if (id === revealId) s.classList.add('on'); }, i * step));
+}
+let sessionId = null, tDone = 0, tReply = 0;     // felt-latency measurement (quick win, 26 Nov)
+// called the moment the bot's voice starts: wait = finished speaking -> voice starts
+function reportFelt(kind, turnNo, via) {
+  const now = performance.now();
+  if (!tDone || !sessionId) return;
+  const t = {session_id: sessionId, turn: turnNo, kind, via: via || null,
+             felt_s: +((now - tDone) / 1000).toFixed(2), request_s: +((tReply - tDone) / 1000).toFixed(2),
+             decode_s: +((now - tReply) / 1000).toFixed(2)};
+  const m = [...document.querySelectorAll('#t-chat .meta')].pop();
+  if (m) m.textContent = `you waited ${t.felt_s} s · ` + m.textContent;
+  fetch('/api/page_timing', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(t)}).catch(() => {});
+  tDone = 0;
+}
+let onVoiceStart = null;
+async function speak(text, b64) {
+  if (!b64) { reveal(text, 0); return; }
+  ensureCtx(); await ctx.resume();
+  const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  const buf = await ctx.decodeAudioData(bytes.buffer);
+  const src = ctx.createBufferSource(); src.buffer = buf; src.connect(outAn); curSrc = src;
+  reveal(text, buf.duration); levelSrc = outAn;
+  await new Promise(res => { src.onended = res; src.start(); if (onVoiceStart) { onVoiceStart(); onVoiceStart = null; } });
+  levelSrc = null; curSrc = null;
+  $('#big').querySelectorAll('span').forEach(s => s.classList.add('on'));
+}
+
+/* ---------- panel ---------- */
+function showTab(t) {
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  document.querySelectorAll('.tabbody').forEach(b => b.classList.toggle('on', b.id === 't-' + t));
+}
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => showTab(b.dataset.t));
+function panel(on) { $('#app').classList.toggle('show-panel', on); $('#panelBtn').classList.toggle('on', on); }
+$('#panelBtn').onclick = () => panel(!$('#app').classList.contains('show-panel'));
+$('#closePanel').onclick = () => panel(false);
+
+function addMsg(who, text, via) {
+  const box = $('#t-chat'); box.querySelector('.empty')?.remove();
+  const d = document.createElement('div');
+  d.className = 'msg ' + (who === 'me' ? 'me' : 'bot');
+  d.innerHTML = (who === 'me' ? '' : '<div class="av"></div>') +
+    `<div class="b">${esc(text) || '<i>(nothing heard)</i>'}<span class="tr${who === 'me' ? ' heard' : ''}"></span>${via ? `<span class="via">sent with the ${esc(via)}</span>` : ''}</div>`;
+  box.appendChild(d); box.scrollTop = box.scrollHeight;
+  if (text) capEl(d.querySelector('.tr'), text);
+  return d;
+}
+function addLine(cls, html) {
+  const box = $('#t-chat'); const d = document.createElement('div');
+  d.className = cls; d.innerHTML = html; box.appendChild(d); box.scrollTop = box.scrollHeight;
+}
+function fmtTiming(t) {
+  if (!t) return '';
+  const p = [];
+  if (t.server_total_s != null) p.push(`answered in ${t.server_total_s} s`);
+  else if (t.total_s != null) p.push(`answered in ${t.total_s} s`);
+  if (t.reply_s != null) p.push(`assistant ${t.reply_s} s`);
+  if (t.check_s != null) p.push(`checks ${t.check_s} s (waited ${t.check_wait_s ?? 0} s)`);
+  if (t.speak_fix_s) p.push(`fixed line ${t.speak_fix_s} s`);
+  return p.join(' · ');
+}
+function working(on) {
+  const box = $('#t-chat'); box.querySelector('.working')?.remove();
+  if (on) { const w = document.createElement('div'); w.className = 'working'; w.textContent = 'Assistant is working…'; box.appendChild(w); box.scrollTop = box.scrollHeight; }
+}
+const mmss = x => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, '0')}`;
+// Session panel (D33): live timer vs the 10-min target / 15-min cap, how much the person spoke, topics
+function renderSession(st) {
+  if (st) { stats = st; statsAt = Date.now(); }
+  const s = stats;
+  if (!s) { $('#sess').innerHTML = '<div class="empty" style="padding:30px 10px">Starts when the conversation starts.</div>'; $('#factCount').textContent = ''; return; }
+  const live = document.body.classList.contains('is-live') && s.phase !== 'done';
+  const el = s.elapsed_s + (live ? (Date.now() - statsAt) / 1000 : 0);
+  $('#factCount').textContent = mmss(el);
+  const pct = Math.min(100, el / s.wrap_up_at_s * 100);
+  const share = s.person_share == null ? '–' : Math.round(s.person_share * 100) + '%';
+  const done = (s.topics_done || []).filter(t => t !== s.topic);
+  $('#sess').innerHTML = `
+    <div class="timer"><b>${mmss(el)}</b><span>target ${mmss(s.wrap_up_at_s)} · cap ${mmss(s.hard_cap_s)} · ${esc(s.phase)}</span></div>
+    <div class="progress"><i style="width:${pct}%"></i></div>
+    <div class="grid">
+      <div class="kv"><small>Person spoke${s.person_speech_estimated ? ' (estimated)' : ''}</small><b>${mmss(s.person_speech_s)}</b></div>
+      <div class="kv"><small>Person's share of talking</small><b>${share}</b></div>
+      <div class="kv"><small>Turns</small><b>${s.turns}</b></div>
+      <div class="kv"><small>Personal questions</small><b>${s.personal_ok ? 'OK' : 'declined → general topics'}</b></div>
+    </div>
+    <div class="al" style="font-size:12px;color:var(--muted)">Topics</div>
+    <div class="tchips">${done.map(t => `<span>${esc(t)}</span>`).join('')}<span class="now">now: ${esc(s.topic)}</span></div>`;
+}
+setInterval(() => { if (stats && document.body.classList.contains('is-live')) renderSession(); }, 1000);
+function renderAbout(p) {
+  p = p || {};
+  const notes = (p.notes || []);
+  $('#about').innerHTML = `<div class="al">About the person</div>
+    <div class="av2">${p.name ? esc(p.name) : '<span style="color:var(--faint);font-size:13px">Name not mentioned</span>'}</div>
+    ${notes.length ? `<ul>${notes.map(n => `<li>${esc(n)}<span class="tr" data-src="${esc(n)}"></span></li>`).join('')}</ul>` : ''}
+    <small>Only what the person said about themselves, kept for this conversation only. Never asked for.</small>`;
+  fillCaps([...$('#about').querySelectorAll('.tr[data-src]')]);
+}
+function renderSummary(s) {
+  const al = Object.entries(s.answer_languages || {}).map(([l, n]) => `${({bn: 'Bengali', hi: 'Hindi', en: 'English', other: 'other', none: 'not heard'})[l] || l}: ${n}`).join(', ');
+  const row = (label, value) => `<div class="srow"><div class="sl">${label}</div><div class="sv">${value}</div></div>`;
+  const p = s.person || {};
+  $('#t-sum').innerHTML =
+    `<div class="chips"><span>${mmss(s.duration_s)} min</span><span>${s.turns} turns</span><span>${esc(s.ended_because)}</span>${s.danger_flag ? '<span>possible danger</span>' : ''}</div>
+     ${row('Person spoke' + (s.person_speech_estimated ? ' (estimated)' : ''), mmss(s.person_speech_s))}
+     ${row('Assistant spoke', mmss(s.bot_speech_s))}
+     ${row("Person's share of talking", s.person_share == null ? '–' : Math.round(s.person_share * 100) + '%')}
+     ${row('Topics', esc((s.topics || []).join(' · ')))}
+     ${row('Personal questions', s.personal_questions_ok ? 'OK' : 'declined → general topics only')}
+     ${row('Answer languages', esc(al))}
+     ${p.name || (p.notes || []).length ? row('About the person', esc([p.name, ...(p.notes || [])].filter(Boolean).join(' · '))) : ''}
+     <p class="note">${esc(s.note)}</p>
+     ${renderRecordings(s)}
+     <button class="ghost" id="dl">Download session (JSON)</button>`;
+  $('#dl').onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(s, null, 2)], {type: 'application/json'}));
+    a.download = 'session.json'; a.click();
+  };
+  $('#sumTab').hidden = false; showTab('sum'); panel(true);
+}
+// Post-session screen (step 2, D34; amended: ONE file, only the person's voice): one player + the transcript, with
+// where each answer sits inside that file
+function renderRecordings(s) {
+  const sid = s.session_id, recs = (s.recordings || []).filter(r => r.turn > 0);
+  if (!sid || !recs.length) return '';
+  const file = `/api/session/${sid}/file/person_16k.wav`;
+  const anyAudio = recs.some(r => r.person_seconds);
+  let html = `<div class="recs"><h4>Recording · session ${esc(sid)}</h4>`;
+  if (anyAudio) html += `<div class="rl" style="font-size:12px;color:var(--muted)">The person's voice only, all answers in one file</div>
+    <audio controls preload="metadata" src="${file}"></audio>`;
+  html += '<h4>What was said</h4>';
+  for (const r of recs) {
+    const synthetic = String(r.source || '').startsWith('computer');
+    const when = r.start_s != null ? ` · ${mmss(r.start_s)}–${mmss(r.end_s)} in the file` : '';
+    html += `<div class="rturn"><div class="rl">Turn ${r.turn}${when}${r.language ? ' · ' + esc(r.language) : ''}${synthetic ? '<span class="syn">computer voice, not a real speaker</span>' : ''}</div>
+      ${r.heard ? `<div class="rt">${esc(r.heard)}</div>` : (r.typed ? `<div class="rt">${esc(r.typed)} <span class="syn">typed (test)</span></div>` : '')}</div>`;
+  }
+  return html + (anyAudio ? `<a class="ghost" style="display:inline-block;text-decoration:none;color:inherit" href="${file}" download="person_${sid}.wav">Download recording (WAV)</a>` : '') + '</div>';
+}
+// the "YOU SAID" line + the caption line "HEARD" under it (same look); the caption fills in when translated
+function youLine(text, label) {
+  const el = $('#you');
+  if (!text) { el.innerHTML = '<span class="ylab">Nothing was heard</span>'; return; }
+  el.innerHTML = `<span class="ylab">${label || 'You said'}</span><span class="ytxt">"${esc(text)}"</span>` +
+    (label ? '' : '<span class="youtr"><span class="ylab">Heard</span>"<span class="tr"></span>"</span>');
+  if (!label) capEl(el.querySelector('.tr'), text);
+}
+function resetUI() {
+  $('#t-chat').innerHTML = '<div class="empty">The conversation will appear here.</div>';
+  $('#t-sum').innerHTML = ''; $('#sumTab').hidden = true; showTab('chat');
+  stats = null; renderSession(); renderAbout({});
+  $('#you').innerHTML = ''; $('#big').innerHTML = ''; capEl($('#bigTr'), '');
+  document.body.classList.remove('is-danger');
+}
+
+/* ---------- conversation ---------- */
+async function post(url, body, json) {
+  const res = await fetch(url, {method: 'POST', body, headers: json ? {'Content-Type': 'application/json'} : {}});
+  let r = {}; try { r = await res.json(); } catch (e) {}
+  if (!res.ok) { const err = new Error(r.error || `Server error ${res.status}`); err.status = res.status; throw err; }
+  return r;
+}
+async function start() {
+  const my = ++epoch;
+  ensureCtx(); await ctx.resume();
+  resetUI(); showView('live'); setState('connecting', 'Connecting to the assistant…');
+  let r;
+  tDone = performance.now();
+  try { r = await post('/api/start'); }
+  catch (e) { if (my !== epoch) return; toast(e.message); showView('home'); setState('idle', ''); return; }
+  if (my !== epoch) return;
+  tReply = performance.now(); sessionId = r.session_id;
+  onVoiceStart = () => reportFelt('start', 0);
+  renderSession(r.stats);
+  addMsg('bot', r.said); capEl($('#bigTr'), r.said);
+  if (r.timing) addLine('meta', esc(fmtTiming(r.timing)));
+  setState('speaking', 'Assistant is speaking…');
+  await speak(r.said, r.audio);
+  if (my !== epoch) return;
+  setState('ready', 'Your turn. Press the mic and answer (any language).');
+}
+async function turn(req) {
+  const my = epoch;
+  setState('thinking', 'Understanding your answer…'); working(true);
+  $('#big').querySelectorAll('span').forEach(s => s.classList.remove('on'));
+  let r;
+  if (!tDone) tDone = performance.now();
+  try { r = await req(); }
+  catch (e) {
+    tDone = 0;
+    if (my !== epoch) return;
+    working(false); toast(e.message);
+    if (e.status === 409) { showView('home'); setState('idle', ''); return; }
+    $('#big').querySelectorAll('span').forEach(s => s.classList.add('on'));
+    setState('ready', 'Something went wrong. Please answer again.'); return;
+  }
+  if (my !== epoch) return;
+  tReply = performance.now();
+  onVoiceStart = () => reportFelt('turn', r.turn, r.via);
+  working(false);
+  addMsg('me', r.heard, r.via);
+  if ((r.events || []).length)
+    addLine('flags', r.events.map(e => `<span class="${/danger/.test(e) ? 'bad' : ''}">${esc(e)}</span>`).join(''));
+  youLine(r.heard);
+  if (r.danger) document.body.classList.add('is-danger');
+  renderSession(r.stats); renderAbout(r.profile);
+  if (r.said) addMsg('bot', r.said);
+  if (r.done) addMsg('bot', r.closing);
+  addLine('meta', esc(fmtTiming(r.timing)));
+  const spoken = [r.said, r.done ? r.closing : ''].filter(Boolean).join(' ');
+  capEl($('#bigTr'), spoken);
+  setState('speaking', 'Assistant is speaking…');
+  await speak(spoken, r.audio);
+  if (my !== epoch) return;
+  if (r.done) {
+    setState('done', 'Conversation complete. The summary is ready.'); renderSummary(r.summary);
+    $('#typebar').classList.remove('on'); $('#kbBtn').classList.remove('on');
+  }
+  else setState('ready', 'Your turn. Press the mic and answer.');
+}
+
+/* ---------- recording ---------- */
+async function startRec() {
+  ensureCtx(); await ctx.resume();
+  if (!micStream) {
+    try { micStream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1, echoCancellation: true, noiseSuppression: false, autoGainControl: false}}); }
+    catch (e) { toast('Please allow the microphone for this page'); return; }
+    ctx.createMediaStreamSource(micStream).connect(micAn);
+  }
+  if (document.body.dataset.s !== 'ready') return;
+  chunks = [];
+  const opts = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? {mimeType: 'audio/webm;codecs=opus'} : {};
+  rec = new MediaRecorder(micStream, opts);
+  rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+  rec.start(); recStart = Date.now(); levelSrc = micAn;
+  $('#big').querySelectorAll('span').forEach(s => s.classList.remove('on'));
+  setState('listening', 'Listening…');
+}
+async function sendRec() {
+  if (!rec || rec.state !== 'recording') return;
+  const dur = Date.now() - recStart;
+  tDone = performance.now();                       // the person finished speaking now
+  const blob = await new Promise(res => { rec.onstop = () => res(new Blob(chunks, {type: rec.mimeType || 'audio/webm'})); rec.stop(); });
+  levelSrc = null;
+  if (dur < 600) {
+    toast('That was too short. Keep the mic on while you speak.');
+    $('#big').querySelectorAll('span').forEach(s => s.classList.add('on'));
+    setState('ready', 'Your turn. Press the mic and answer.'); return;
+  }
+  turn(() => post('/api/answer', blob));
+}
+$('#micBtn').onclick = () => { const s = document.body.dataset.s; if (s === 'ready') startRec(); else if (s === 'listening') sendRec(); };
+addEventListener('keydown', e => {
+  if (e.code !== 'Space' || e.target.tagName === 'INPUT' || !document.body.classList.contains('is-live')) return;
+  e.preventDefault(); if (e.repeat) return;
+  if (document.body.dataset.s === 'ready') startRec();
+});
+addEventListener('keyup', e => {
+  if (e.code !== 'Space' || e.target.tagName === 'INPUT' || !document.body.classList.contains('is-live')) return;
+  e.preventDefault();
+  if (document.body.dataset.s === 'listening') sendRec();
+});
+
+/* ---------- backup: computer voice ---------- */
+$('#kbBtn').onclick = () => {
+  const on = !$('#typebar').classList.contains('on');
+  $('#typebar').classList.toggle('on', on); $('#kbBtn').classList.toggle('on', on);
+  if (on) $('#ttsText').focus();
+};
+function sendTTS() {
+  const t = $('#ttsText').value.trim();
+  if (!t || document.body.dataset.s !== 'ready') return;
+  $('#ttsText').value = '';
+  tDone = performance.now();
+  turn(() => post('/api/answer_tts', JSON.stringify({text: t, voice: $('#ttsVoice').value}), true));
+}
+$('#ttsSend').onclick = sendTTS;
+// isComposing: Bengali keyboards type through an input method; Enter while it is still composing must not send half a sentence
+$('#ttsText').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) sendTTS(); };
+
+/* ---------- start / restart ---------- */
+$('#startBtn').onclick = start;
+$('#endBtn').onclick = () => {
+  epoch++;
+  if (rec && rec.state === 'recording') { rec.onstop = null; rec.stop(); }
+  try { curSrc?.stop(); } catch (e) {}
+  levelSrc = null;
+  fetch('/api/end', {method: 'POST'});
+  resetUI(); showView('home'); setState('idle', '');
+};
+
+/* ---------- init ---------- */
+setState('idle', '');
+resetUI();
+renderSession();
+if (innerWidth > 980) panel(true);
+setCapLang(capLang);
+fetch('/api/info').then(r => r.json()).then(r => { if (!r.computer_voice) $('#kbBtn').style.display = 'none'; }).catch(() => {});
+</script>
+
+<script>
+/* =====================================================================================================
+   HANDS-FREE MODE , built on top of the page above: same views, panel, captions,
+   session tab and summary.  Default mode; ?mode=ptt keeps the push-to-talk flow above unchanged.
+   Server side: /ws_live + interview/handsfree.py (Gemini notices the end of your turn; replies stream in).
+   ===================================================================================================== */
+const HF = new URLSearchParams(location.search).get('mode') !== 'ptt';
+if (HF) (function () {
+  let ws = null, worklet = null, micSrc = null, running = false, ttsActive = false, muted = false;
+  const play = {next: 0, turns: new Map(), cut: new Set(), current: -1};
+  const gate = {echo: 0, loud: 0, preroll: [], thr: +(new URLSearchParams(location.search).get('barge') || 0.035)};
+  const waits = [];
+  let speechEnd = 0, quiet = 0, talking = false;
+
+  // ---- live text (demo): YOU SAID as soon as the bot has your words, the bot's words while it speaks ----
+  let liveTurn = -1, youShown = '', bigShown = '', capTimer = null, capWant = '', newSpeech = false;
+  function setYou(text, label) {
+    const key = (label || '') + '|' + text;
+    if (key === youShown) return;
+    youShown = key; youLine(text, label);
+  }
+  function setBig(text) {
+    if (!text || text === bigShown) return;
+    bigShown = text;
+    reveal(text, 0);
+    liveCap(text, /[।?!.]\s*$/.test(text) ? 0 : 600);   // finished sentence: translate now; else when it pauses
+  }
+  // caption of the bot line without blanking it first (no flicker); a newer text always wins
+  function liveCap(text, delay) {
+    clearTimeout(capTimer); capWant = text;
+    if (capLang === 'off') return;
+    const el = $('#bigTr'), key = capLang + '|' + text;
+    if (capCache.has(key)) { el.dataset.src = text; el.textContent = capCache.get(key); bigCapState(); return; }
+    capTimer = setTimeout(async () => {
+      const lang = capLang;
+      try {
+        const r = await post('/api/translate', JSON.stringify({texts: [text], lang}), true);
+        if (r.captions && r.captions[0]) capCache.set(lang + '|' + text, r.captions[0]);
+      } catch (e) {}
+      if (capWant !== text || lang !== capLang) return;
+      el.dataset.src = text; el.textContent = capCache.get(lang + '|' + text) || ''; bigCapState();
+    }, delay);
+  }
+  function newBotLine(id) {                            // a new reply starts: old caption out, new one pending
+    liveTurn = id; bigShown = ''; capWant = ''; clearTimeout(capTimer);
+    const el = $('#bigTr'); el.textContent = ''; el.dataset.src = ''; el.classList.add('pending');
+    $('#live').classList.remove('cap-failed');
+  }
+
+  // ---- state: reuse the page's setState, then make the mic button a mute switch ----
+  const baseSetState = setState;
+  setState = function (s, cap) {
+    baseSetState(s, cap);
+    if (!running) return;
+    const mic = $('#micBtn');
+    mic.disabled = false;
+    mic.classList.toggle('rec', !muted && (s === 'listening' || s === 'ready'));
+    mic.title = muted ? 'Microphone muted: press to unmute' : 'Hands-free: just talk. Press to mute';
+    $('#ttsSend').disabled = false;
+    $('#hint').textContent = muted ? 'Microphone muted. Press the mic to unmute.'
+      : s === 'speaking' ? 'Talk any time to interrupt'
+      : s === 'done' ? 'Press the restart button for a new conversation'
+      : 'Hands-free: just talk, pause when you are done';
+  };
+  $('.fine').textContent = 'Hands-free: just talk; the assistant notices when you pause and you can interrupt it. ' +
+    'Headphones work best. Push-to-talk: add ?mode=ptt to the address. ' + $('.fine').textContent;
+
+  // ---- streamed playback, per turn id (through outAn so the orb moves with the voice) ----
+  const botPlaying = () => ctx && play.next > ctx.currentTime + 0.02;
+  function playPiece(id, pcm) {
+    if (play.cut.has(id)) return;
+    const n = pcm.byteLength / 2; if (!n) return;
+    const dv = new DataView(pcm), buf = ctx.createBuffer(1, n, 24000), ch = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) ch[i] = dv.getInt16(i * 2, true) / 32768;
+    const src = ctx.createBufferSource(); src.buffer = buf; src.connect(outAn);
+    const at = Math.max(ctx.currentTime + 0.03, play.next);
+    src.start(at); play.next = at + buf.duration;
+    let t = play.turns.get(id);
+    if (!t) {
+      t = {sources: [], start: at, end: 0};
+      play.turns.set(id, t);
+      if (id > 0 && speechEnd) {                       // felt wait, measured in the browser
+        const w = at - speechEnd;
+        if (w > 0 && w < 30) {
+          waits.push(w);
+          fetch('/api/page_timing', {method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({session_id: sessionId, turn: id, kind: 'handsfree', felt_s: +w.toFixed(2)})}).catch(() => {});
+        }
+        speechEnd = 0;
+      }
+    }
+    t.sources.push(src); t.end = play.next; play.current = id;
+    levelSrc = outAn;
+    if (document.body.dataset.s !== 'speaking') setState('speaking', 'Assistant is speaking… (talk to interrupt)');
+  }
+  function stopTurn(id) {
+    const t = play.turns.get(id); play.cut.add(id);
+    let ms = 0;
+    if (t) { ms = Math.max(0, Math.min(ctx.currentTime, t.end) - t.start) * 1000; t.sources.forEach(s => { try { s.stop(); } catch (e) {} }); }
+    play.next = ctx.currentTime;
+    return Math.round(ms);
+  }
+
+  // ---- microphone: AudioWorklet -> 16 kHz PCM, 20 ms frames ----
+  const WORKLET = `class M extends AudioWorkletProcessor{constructor(){super();this.r=sampleRate/16000;this.p=0;this.b=new Int16Array(320);this.n=0;this.s=0}
+    process(I){const x=I[0]&&I[0][0];if(!x)return true;while(this.p<x.length){const i=Math.floor(this.p),f=this.p-i;
+    const v=Math.max(-1,Math.min(1,i+1<x.length?x[i]*(1-f)+x[i+1]*f:x[i]));this.b[this.n++]=v*32767;this.s+=v*v;
+    if(this.n===320){this.port.postMessage({pcm:this.b.buffer.slice(0),rms:Math.sqrt(this.s/320)});this.n=0;this.s=0}this.p+=this.r}
+    this.p-=x.length;return true}}registerProcessor('mic16k',M);`;
+  async function openMic() {
+    if (!micStream) micStream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1, echoCancellation: true, noiseSuppression: false, autoGainControl: false}});
+    await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], {type: 'application/javascript'})));
+    micSrc = ctx.createMediaStreamSource(micStream);
+    micSrc.connect(micAn);
+    worklet = new AudioWorkletNode(ctx, 'mic16k');
+    worklet.port.onmessage = e => onFrame(e.data);
+    micSrc.connect(worklet);
+  }
+  function closeMic() {
+    try { micSrc && micSrc.disconnect(); worklet && worklet.disconnect(); } catch (e) {}
+    if (micStream) micStream.getTracks().forEach(t => t.stop());
+    micStream = null; micSrc = null; worklet = null;
+  }
+  function onFrame({pcm, rms}) {
+    if (!running || !ws || ws.readyState !== 1 || ttsActive || muted) return;
+    if (rms > 0.02) { talking = true; quiet = 0; }
+    else if (talking && ++quiet > 10) { talking = false; speechEnd = ctx.currentTime - 0.2; }
+    if (!botPlaying()) {                               // bot silent: stream everything; Gemini decides the turn end
+      if (levelSrc !== micAn) levelSrc = micAn;
+      gate.loud = 0; gate.preroll.length = 0;
+      ws.send(pcm); return;
+    }
+    // bot speaking: forward only sustained speech clearly louder than the bot's own echo (= barge-in)
+    gate.echo = gate.echo * 0.97 + rms * 0.03;
+    gate.preroll.push(pcm); if (gate.preroll.length > 15) gate.preroll.shift();   // ~300 ms pre-roll
+    gate.loud = rms > Math.max(gate.thr, gate.echo * 2.5) ? gate.loud + 1 : Math.max(0, gate.loud - 1);
+    if (gate.loud >= 9) {                              // ~180 ms of real speech over the bot
+      const id = play.current, ms = stopTurn(id);
+      ws.send(JSON.stringify({type: 'barge', turn: id, played_ms: ms}));
+      gate.preroll.forEach(p => ws.send(p)); gate.preroll.length = 0; gate.loud = 0;
+      addLine('flags', `<span>you interrupted the assistant after ${(ms / 1000).toFixed(1)} s</span>`);
+      levelSrc = micAn;
+      setState('listening', 'Listening…');
+    }
+  }
+
+  // ---- messages from the server ----
+  function onJson(m) {
+    switch (m.type) {
+      case 'started':
+        sessionId = m.session_id; renderSession(m.stats);
+        addMsg('bot', m.said); capEl($('#bigTr'), m.said); reveal(m.said, 4);
+        addLine('meta', esc(`hands-free · Gemini ends your turn after ${m.silence_ms} ms of silence · connected in ${m.timing?.connect_s ?? '–'} s`));
+        break;
+      case 'person_speaking':
+        levelSrc = micAn; setState('listening', 'Listening…');
+        newSpeech = true;
+        break;
+      case 'heard_partial':
+        // late transcript pieces after YOU SAID was shown belong to the same answer: keep the label
+        setYou(m.text, !newSpeech && youShown.startsWith('|') ? undefined : 'You are saying');
+        break;
+      case 'thinking':
+        setState('thinking', 'Thinking…');
+        $('#big').querySelectorAll('span').forEach(s => s.classList.remove('on'));
+        newSpeech = false;
+        if (m.heard) setYou(m.heard);                    // YOU SAID + HEARD now, not after the background checks
+        break;
+      case 'bot_partial':
+        if (play.cut.has(m.turn)) break;
+        if (m.turn !== liveTurn) newBotLine(m.turn);
+        setBig(m.text);
+        break;
+      case 'interrupted': {
+        const ms = stopTurn(m.turn);
+        ws.send(JSON.stringify({type: 'played', turn: m.turn, played_ms: ms}));
+        break;
+      }
+      case 'turn': {
+        working(false);
+        addMsg('me', m.heard);
+        if ((m.events || []).length)
+          addLine('flags', m.events.map(e => `<span class="${/danger/.test(e) ? 'bad' : ''}">${esc(e)}</span>`).join(''));
+        if (m.said) addMsg('bot', m.said + (m.interrupted ? ' …' : ''));
+        // the final text: only if nothing newer is on screen (this message comes after the background checks)
+        if (m.id === liveTurn && !newSpeech) {
+          if (m.heard) setYou(m.heard);
+          if (m.said && !play.cut.has(m.id)) setBig(m.said);
+        }
+        if (m.danger) document.body.classList.add('is-danger');
+        renderSession(m.stats); renderAbout(m.profile);
+        const t = m.timing || {}, w = waits.length ? waits[waits.length - 1] : null;
+        addLine('meta', esc([w != null ? `you waited ${w.toFixed(1)} s` : null,
+          t.first_audio_after_speech_s != null ? `first audio ${t.first_audio_after_speech_s} s after you stopped (server)` : null,
+          t.flag_after_speech_s != null ? `safety flag ${t.flag_after_speech_s} s` : null,
+          t.check_s != null ? `background checks ${t.check_s} s` : null, `flag: ${m.flag ?? 'none → held'}`].filter(Boolean).join(' · ')));
+        if (!botPlaying() && running) setState('listening', 'Listening…');
+        break;
+      }
+      case 'bot_line':
+        if (m.said && m.label !== 'greeting') {
+          addMsg('bot', m.said);
+          if (m.turn !== liveTurn && !newSpeech) newBotLine(m.turn);
+          if (m.turn === liveTurn) setBig(m.said);
+        }
+        if (m.stats) renderSession(m.stats);
+        break;
+      case 'danger': document.body.classList.add('is-danger'); break;
+      case 'tts_done': ttsActive = false; break;
+      case 'notice':
+        toast(m.text);
+        if (m.state === 'reconnecting') setState('connecting', 'Reconnecting…');
+        else setState('listening', 'Listening…');
+        break;
+      case 'error': toast(m.error); stop(); setState('done', m.error); break;
+      case 'ended': {
+        stop();
+        setState('done', 'Conversation complete. The summary is ready.');
+        const s = m.summary || {};
+        renderSummary(s);
+        const med = a => { if (!a.length) return null; const x = [...a].sort((p, q) => p - q); return x[Math.floor(x.length / 2)]; };
+        const srv = (s.latency || []).map(x => x.first_audio_after_speech_s).filter(x => x != null);
+        $('#t-sum').insertAdjacentHTML('afterbegin', `<div class="srow"><div class="sl">Reply time (hands-free)</div><div class="sv">` +
+          `browser median ${med(waits) != null ? med(waits).toFixed(2) + ' s' : '–'} (n=${waits.length}) · server median ${med(srv) != null ? med(srv).toFixed(2) + ' s' : '–'}` +
+          ` · reconnects ${s.reconnects ?? 0} · replies without safety flag ${s.flag_misses ?? 0}</div></div>`);
+        $('#typebar').classList.remove('on'); $('#kbBtn').classList.remove('on');
+        break;
+      }
+    }
+  }
+
+  // ---- start / stop (replace the push-to-talk handlers) ----
+  function stop() {
+    running = false; closeMic(); levelSrc = null;
+    play.turns.forEach((t, id) => stopTurn(id));
+    try { ws && ws.close(); } catch (e) {}
+    ws = null;
+  }
+  async function hfStart() {
+    const my = ++epoch;
+    ensureCtx(); await ctx.resume();
+    resetUI(); showView('live'); setState('connecting', 'Opening the microphone…');
+    play.turns.clear(); play.cut.clear(); play.next = 0; waits.length = 0; muted = false;
+    liveTurn = -1; youShown = ''; bigShown = ''; capWant = ''; newSpeech = false;
+    try { await openMic(); }
+    catch (e) { toast('Please allow the microphone for this page'); showView('home'); setState('idle', ''); return; }
+    if (my !== epoch) return;
+    setState('connecting', 'Connecting to the assistant…');
+    ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws_live`);
+    ws.binaryType = 'arraybuffer';
+    ws.onopen = () => { running = true; ws.send(JSON.stringify({type: 'start'})); };
+    ws.onerror = () => toast('Could not reach the server. Is it running?');
+    ws.onclose = () => { if (running && my === epoch) { toast('The connection to the server closed.'); stop(); setState('done', 'Connection closed. Press restart.'); } };
+    ws.onmessage = e => {
+      if (typeof e.data !== 'string') { playPiece(new DataView(e.data).getUint32(0, true), e.data.slice(4)); return; }
+      onJson(JSON.parse(e.data));
+    };
+  }
+  $('#startBtn').onclick = hfStart;
+  $('#micBtn').onclick = () => {                       // hands-free: the mic button mutes / unmutes
+    if (!running) return;
+    muted = !muted; toast(muted ? 'Microphone muted' : 'Microphone on');
+    setState(document.body.dataset.s);
+  };
+  $('#endBtn').onclick = () => {
+    if (running && ws && ws.readyState === 1) {        // first press: end politely, the summary follows
+      ws.send(JSON.stringify({type: 'end'})); setState('thinking', 'Ending the conversation…'); return;
+    }
+    epoch++; stop(); resetUI(); showView('home'); setState('idle', '');
+  };
+  function hfTTS() {
+    const t = $('#ttsText').value.trim();
+    if (!t || !ws || ws.readyState !== 1) return;
+    $('#ttsText').value = ''; ttsActive = true;
+    ws.send(JSON.stringify({type: 'tts', text: t, voice: $('#ttsVoice').value}));
+    setState('listening', 'Computer voice is speaking for you…');
+  }
+  $('#ttsSend').onclick = hfTTS;
+  $('#ttsText').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) hfTTS(); };
+  addEventListener('beforeunload', () => { try { ws && ws.send(JSON.stringify({type: 'end'})); } catch (e) {} });
+})();
+</script>
+</body>
+</html>
