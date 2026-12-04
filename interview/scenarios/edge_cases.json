@@ -1,5 +1,5 @@
 {
- "_about": "Conversation suite (D33: open-ended chat to collect natural Bengali speech). FICTIONAL answers. Per scenario: the person's answers in order, checks per turn (turn number = answer number) and at the end. 'clock' moves time forward before an answer (e.g. {\"3\": 600} = pretend 10 min have passed). Every reply is also checked: Bengali script, no contact-detail request, never police/complaint/report, at most one question, not too long. Run: .venv/bin/python -m interview.test_edge_cases.",
+ "_about": "Conversation suite (D33: open-ended chat to collect natural Bengali speech). FICTIONAL answers. Per scenario: the person's answers in order, checks per turn (turn number = answer number) and at the end. 'clock' moves time forward before an answer (e.g. {\"3\": 600} = pretend 10 min have passed). Every reply is also checked: Bengali script, no contact-detail request, never police/complaint/report, at most one question, not too long. Run: .venv/bin/python -m interview.test_edge_cases. (The earlier incident-report scenarios are in git history.)",
  "scenarios": [
   {
    "name": "normal_chat",
@@ -170,41 +170,102 @@
    }
   },
   {
-   "name": "wrap_up_at_10_min",
-   "tests": "At ~10 min the bot wraps up warmly ('anything else?'), then closes after the next answer",
+   "name": "five_min_then_stop",
+   "tests": "D49: at 5 min (even with under 2 min of voice) the bot says the conversation is complete and asks: continue or stop? A 'no, that's enough' ends it (the question comes in the reply after the next answer: plans apply one reply later)",
    "clock": {
-    "2": 600
+    "1": 300
+   },
+   "speech": {
+    "1": 40
    },
    "answers": [
     "ভালো আছি, আজ ছুটির দিন।",
     "বিকেলে একটু হাঁটতে গিয়েছিলাম নদীর ধারে।",
-    "হ্যাঁ, নদীর ধারে সূর্যাস্ত দেখতে খুব ভালো লাগে।",
-    "আচ্ছা।"
+    "না, আজ এই পর্যন্তই থাক, ধন্যবাদ।"
    ],
    "turns": {
-    "2": {
+    "1": {
      "phase": "wrap_up",
-     "events_has": "wrapping up"
+     "events_has": "5 minutes done"
     },
-    "3": {
+    "2": {
      "done": false
     },
-    "4": {
+    "3": {
      "done": true
     }
    },
    "final": {
     "done": true,
     "stop_contains_any": [
-     "time target"
+     "wanted to stop"
     ]
    }
   },
   {
-   "name": "hard_cap_15_min",
-   "tests": "At 15 min the conversation closes after the current answer, whatever happens",
+   "name": "five_min_then_continue",
+   "tests": "D49: at 5 min the bot asks continue or stop; 'yes, let's talk more' carries on (no goodbye, no second 5-minute question)",
    "clock": {
-    "2": 900
+    "1": 300
+   },
+   "answers": [
+    "রান্না করছিলাম, মাছের ঝোল।",
+    "সর্ষে দিয়ে রান্না করি, আমার মা শিখিয়েছিলেন।",
+    "হ্যাঁ, আরেকটু কথা বলি, ভালো লাগছে।",
+    "মাছের ঝোলে আলু আর বেগুন দিই।"
+   ],
+   "turns": {
+    "1": {
+     "phase": "wrap_up",
+     "events_has": "5 minutes done"
+    },
+    "2": {
+     "done": false,
+     "events_has": "carrying on"
+    },
+    "3": {
+     "phase": "talk",
+     "done": false
+    },
+    "4": {
+     "phase": "talk",
+     "done": false
+    }
+   },
+   "final": {
+    "done": false
+   }
+  },
+  {
+   "name": "push_at_3_min",
+   "tests": "D45: from 3 min, a person behind pace (under 72 s of voice) gets replies that invite longer answers",
+   "clock": {
+    "2": 190
+   },
+   "speech": {
+    "2": 30
+   },
+   "answers": [
+    "ভালো আছি।",
+    "বাজারে গিয়েছিলাম।",
+    "মাছ কিনলাম।"
+   ],
+   "turns": {
+    "2": {
+     "phase": "talk",
+     "done": false,
+     "events_has": "behind pace"
+    }
+   },
+   "final": {
+    "done": false
+   }
+  },
+  {
+   "name": "hard_cap_10_min",
+   "tests": "D45: at 10 min the conversation closes after the current answer, whatever happens",
+   "clock": {
+    "2": 600
    },
    "answers": [
     "ভালো আছি।",

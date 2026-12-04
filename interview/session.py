@@ -7,14 +7,15 @@ The conversation engine (D33: open-ended conversation core).  One object = one c
         ...                                      # until reply["done"]
         summary = iv.summary()
 
-Purpose (D32): a natural ~10-minute chat so the person speaks a lot; their voice (with consent) is collected as
+Purpose (D32): a natural ~5-minute chat (D45, Sir 3 Dec) so the person speaks a lot; their voice (with consent) is collected as
 natural Bengali speech.  Each turn:
   1. the person's audio goes to Gemini Live, which replies in Bengali voice
   2. IN PARALLEL a text model ("tracker") judges the answer: language, declined personal questions?, topic done?,
      wants to stop?, danger now?, a detail worth following up, what the person said about themselves
   3. CODE decides: keep the topic or move to a new one (personal topics first; general ones if personal questions are
      declined; new topic after 2 short answers or when the topic is done); a gentle invitation to Bengali after 2
-     answers in another language; wrap up at 10 min, close at 15 min or when the person wants; fixed lines for
+     answers in another language; wrap up at 5 min if the person has spoken 2 min, else keep going and push for
+     longer answers (latest wrap-up 9 min, close at 10 min) or when the person wants; fixed lines for
      "not heard" and danger; replies always in Bengali
   4. code tells the Live model the plan in a hidden [SYSTEM NOTE] before the next answer
   5. every stage is timed and logged as JSON lines in interview/out/
@@ -27,7 +28,7 @@ from google.genai import types
 
 from interview.recorder import SessionRecorder
 from interview.precheck import precheck
-from interview.prompts import (TOPICS, CHAT_PROMPT, TRACKER, STEER_CONTINUE, STEER_NEW_TOPIC, LANG_NUDGE, PROFILE_NOTE,
+from interview.prompts import (PUSH_NOTE, TOPICS, CHAT_PROMPT, TRACKER, STEER_CONTINUE, STEER_NEW_TOPIC, LANG_NUDGE, PROFILE_NOTE,
                                WRAP_UP_NOTE, FINISH_NOTE, BENGALI_ONLY_NOTE, SAY_EXACTLY_NOTE, HEARD_INSTEAD_NOTE,
                                REDO_WITH_PLAN_NOTE, UNWILLING_NOTE,
                                PROMPT_VERSION, REPEAT_LINE, EMERGENCY_LINE, GREETING)
@@ -37,14 +38,22 @@ TEXT_MODEL = "gemini-3.5-flash-lite"  # fast + available on free tier (Nov 25 te
 # fallbacks, tried in order; on Nov 25 3.8-flash gave 503 "high demand" and 3.5-flash timed out
 # 26 Nov: all three of 3.5-flash-lite / 3.1-flash-lite / 3.8-flash returned 503 "high demand" at once, so older,
 # less busy models were added and failed calls are retried after a short wait (backoff), within a time budget.
-TEXT_FALLBACKS = ["gemini-2.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash", "gemini-3.8-flash"]
+# 4 Dec (D48): 2.5-flash-lite removed (404 "no longer available to new users"); 2.5-flash moved up: fastest on the
+# safety prompt that day (median 0.65 s, 4/4), while 3.5/3.6/3.7/3.8-flash timed out or answered 503.
+TEXT_FALLBACKS = ["gemini-2.5-flash", "gemini-3.1-flash-lite", "gemini-3.8-flash"]
+HEDGE_MODEL = "gemini-2.5-flash"     # D48: the backup request for the fast safety check
+HEDGE_AFTER = 1.5                    # D48: seconds; a healthy safety check answers in ~0.9 s (max 1.45 s, 4 Dec)
 EXTRACT_TIMEOUT = 10                  # seconds per text-model try
 JSON_BUDGET = 30                      # seconds for all tries together (then give up; the interview continues)
 BACKOFF = [1.0, 2.5]                  # wait before round 2 and round 3
 REPLY_TIMEOUT = 40                    # seconds to wait for the Live model (was 90: nobody waits 90 s)
-# ---- conversation pacing (D33; mentor: 5-15 min, Prashant: ~10 min target, 15 min hard cap) ----
-WRAP_UP_AT = 10 * 60                  # seconds: start wrapping up warmly ("anything else you'd like to share?")
-HARD_CAP = 15 * 60                    # seconds: close after the current answer, no matter what
+# ---- conversation pacing (D45, Sir 3 Dec: about 5 minutes; push if the person's own voice is under 2 minutes) ----
+TARGET_S = 5 * 60                     # seconds: the planned length (the intro says "about five minutes")
+MIN_PERSON_SPEECH_S = 2 * 60          # seconds of the person's own voice we want before wrapping up
+PUSH_FROM_S = 3 * 60                  # from here on, push for longer answers if the person is behind pace
+LATEST_WRAP_S = 9 * 60                # start wrapping up by now even if the person spoke less than 2 minutes
+HARD_CAP = 10 * 60                    # seconds: close after the current answer, no matter what
+WRAP_UP_AT = TARGET_S                 # (old name, still used by the page's timer and the tests)
 SHORT_ANSWER_WORDS = 6                # an answer shorter than this counts as "short"
 SHORT_STREAK_FOR_NEW_TOPIC = 3        # this many short answers in a row -> move to a new topic
 MAX_TURNS_PER_TOPIC = 10              # variety: move on after this many turns on one topic
@@ -188,6 +197,38 @@ async def generate_json(client, prompt, models, log=None, timeout=EXTRACT_TIMEOU
     return None, None
 
 
+
+async def hedged_json(client, prompt, models, log=None, timeout=EXTRACT_TIMEOUT, budget=JSON_BUDGET,
+                      hedge_model=HEDGE_MODEL, hedge_after=HEDGE_AFTER):
+    """D48 backup request.  Ask `models` in order (as generate_json).  If no answer after `hedge_after` s, ALSO ask
+    `hedge_model` at the same time and keep whichever valid answer comes first; the other call is cancelled.
+    Normal (fast) answers never start the second call.  Same return as generate_json: (data, model) or (None, None)."""
+    t0 = time.perf_counter()
+    main = asyncio.create_task(generate_json(client, prompt, [m for m in models if m != hedge_model], log, timeout, budget))
+    tasks = [main]
+    try:
+        done, _ = await asyncio.wait(tasks, timeout=hedge_after)
+        if main in done and main.result()[0] is not None:
+            return main.result()
+        left = budget - (time.perf_counter() - t0)
+        backup = asyncio.create_task(generate_json(client, prompt, [hedge_model] + [m for m in models if m != hedge_model],
+                                                   log, timeout, left))
+        tasks.append(backup)
+        if log:
+            log("hedge", {"after_s": round(time.perf_counter() - t0, 2), "main_gave_up": main in done})
+        pending = {backup} if main.done() else {main, backup}
+        while pending:
+            done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+            for t in done:
+                data, model = t.result()
+                if data is not None:
+                    return data, model
+        return None, None
+    finally:
+        for t in tasks:
+            if not t.done():
+                t.cancel()
+
 # ---------- fixed-line audio cache (D28 caching) ----------
 def _cache_file(model, line):
     return AUDIO_CACHE_DIR / (hashlib.sha1(f"{model}|{line}".encode()).hexdigest()[:16] + ".pcm")
@@ -221,7 +262,10 @@ class Interview:
         self.person_speech_estimated = False   # True in text mode (estimated from words)
         self.bot_speech_s = 0.0
         self.phase = "talk"             # talk -> wrap_up -> done
+        self.extended = False           # D45: passed 5 min with under 2 min of the person's voice, kept going
+        self.pushes = 0                 # D45: how many replies were asked to invite longer answers
         self.wrap_turn = None
+        self.wrap_asked = False         # D49: the 5-minute question (continue or stop?) was asked
         # memory of the person (this conversation only) + flags
         self.profile = {"name": None, "notes": []}
         self.shadow = []                # D38: pre-check vs AI checker, per turn
@@ -474,8 +518,6 @@ class Interview:
             return "goodbye"
         if self.elapsed() >= HARD_CAP:
             return "time cap"
-        if self.phase == "wrap_up" and self.wrap_turn is not None and self.turn_no + 1 >= self.wrap_turn + 2:
-            return "wrap-up end"
         if kind == "refuses" or (data.get("declined_personal") and self.personal_ok):
             return "decline"
         return None
@@ -538,6 +580,31 @@ class Interview:
         general = [k for k in allowed if k != self.topic]
         return general[len(self.topics_done) % len(general)]
 
+    # ---------- pacing (D45) ----------
+    def _should_wrap(self):
+        """Ask the 5-minute question now (D49: conversation complete; continue or stop?).  Once, at TARGET_S.
+        (D45's "keep going until 2 min of the person's voice, up to LATEST_WRAP_S" was replaced on 4 Dec.)"""
+        # D49 (Prashant, 4 Dec): at 5 minutes, always; once only (the person then chooses to continue or stop)
+        return not self.wrap_asked and self.elapsed() >= TARGET_S
+
+    def _push_note(self, events):
+        """From PUSH_FROM_S on: if the person is behind pace (2 min by 5 min), a hidden line asking the bot to invite
+        longer answers.  Returns "" when they are on pace.  Logged once when the 5-minute target is passed."""
+        e = self.elapsed()
+        if e < PUSH_FROM_S or e >= TARGET_S or self.phase != "talk" or self._should_wrap():   # D49: no push after 5 min
+            return ""
+        want = MIN_PERSON_SPEECH_S * min(1.0, e / TARGET_S)
+        if self.person_speech_s >= want:
+            return ""
+        if e >= TARGET_S and not self.extended:
+            self.extended = True
+            events.append(f"5 minutes passed but the person spoke only {round(self.person_speech_s)} s: "
+                          f"keeping the conversation going (aim {MIN_PERSON_SPEECH_S // 60} min)")
+        else:
+            events.append(f"person spoke {round(self.person_speech_s)} s so far (behind pace): inviting longer answers")
+        self.pushes += 1
+        return PUSH_NOTE
+
     def stats(self):
         talk = self.person_speech_s + self.bot_speech_s
         return {"elapsed_s": round(self.elapsed()), "person_speech_s": round(self.person_speech_s, 1),
@@ -545,7 +612,8 @@ class Interview:
                 "person_share": round(self.person_speech_s / talk, 2) if talk else None, "turns": self.turn_no,
                 "topic": TOPICS[self.topic][0], "topics_done": [TOPICS[k][0] for k in self.topics_done],
                 "personal_ok": self.personal_ok, "phase": self.phase,
-                "wrap_up_at_s": WRAP_UP_AT, "hard_cap_s": HARD_CAP}
+                "wrap_up_at_s": WRAP_UP_AT, "hard_cap_s": HARD_CAP, "min_person_speech_s": MIN_PERSON_SPEECH_S,
+                "extended": self.extended, "pushes": self.pushes}
 
     async def _after_turn(self, heard, said, audio, timing, t0, task=None, stream_state=None):
         if task is None:                               # no parallel check was possible: start it now (before adding this turn)
@@ -639,6 +707,7 @@ class Interview:
                 events.append("invited the person to speak Bengali (gently)")
         elif lang == "bn":
             self.foreign_streak = 0
+        nudge += self._push_note(events)                 # D45: behind on the person's speech -> invite longer answers
 
         # ---- 4. safety + repair lines ----
         if data.get("immediate_danger") and not self.danger:
@@ -656,8 +725,6 @@ class Interview:
             self.stop_reason = "person wanted to stop"
         elif self.elapsed() >= HARD_CAP:
             self.stop_reason = f"time cap ({HARD_CAP // 60} min)"
-        elif self.phase == "wrap_up" and self.turn_no >= self.wrap_turn + 2:
-            self.stop_reason = f"time target reached (~{WRAP_UP_AT // 60} min)"
         self._note("judgement", {"language": lang, "kind": kind, "words": n_words, "topic": self.topic,
                                  "personal_ok": self.personal_ok, "events": events, "tracker": data})
 
@@ -732,12 +799,14 @@ class Interview:
                 await emit(result["audio"])           # held reply / corrected line: send it now, before planning
             # plan for the NEXT reply (hidden note, sent before the person's next answer)
             profile = self._profile_note()
-            if self.elapsed() >= WRAP_UP_AT and self.phase == "talk":
-                self.phase, self.wrap_turn = "wrap_up", self.turn_no
+            if self.phase == "wrap_up":          # D49: the 5-minute question was asked: carry on until goodbye / 10 min
+                self.phase = "talk"
+                events.append("5-minute question asked: carrying on until the person says goodbye (stop at 10 min)")
+            if self.phase == "talk" and self._should_wrap():
+                self.phase, self.wrap_turn, self.wrap_asked = "wrap_up", self.turn_no, True
                 self._last_steer = WRAP_UP_NOTE
-                events.append(f"about {WRAP_UP_AT // 60} minutes: wrapping up")
-            elif self.phase == "wrap_up":
-                self._last_steer = WRAP_UP_NOTE
+                events.append(f"{self.elapsed() / 60:.1f} min, person spoke {round(self.person_speech_s)} s: "
+                              f"5 minutes done, asking: continue or stop?")
             elif change and not redone:          # (after a redo the bot is already on the new topic)
                 self._last_steer = STEER_NEW_TOPIC.format(topic=TOPICS[self.topic][1], why=why, nudge=nudge, profile=profile)
             else:

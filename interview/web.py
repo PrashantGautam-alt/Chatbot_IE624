@@ -1,7 +1,7 @@
 """
 Voice page for the interview engine (D25) with our own design (no Gradio).  Runs on this Mac only.
 
-  .venv/bin/python -m interview.web      -> open http://127.0.0.1:7861
+  cd chatbot && .venv/bin/python -m interview.web      -> open http://127.0.0.1:7861
 
 How it works (simple):
   - The page (interview/web/index.html) records the answer in the browser (webm/opus) and POSTs it here.
@@ -122,7 +122,7 @@ async def turn(pcm, via=None, t_req=None, prep_s=None, original=None, content_ty
 
 @app.get("/")
 async def index():
-    """The page: hands-free by default, ?mode=ptt = push-to-talk (decided in the page)."""
+    """demo_conversational: the same page; hands-free by default, ?mode=ptt = push-to-talk (decided in the page)."""
     return FileResponse(HERE / "web" / "index.html")
 
 
@@ -484,7 +484,52 @@ async def ws_live(ws: WebSocket):
             await close()
 
 
+# ---------- phones (D47): https with a certificate we make ourselves, only when HTTPS=1 ----------
+# Phones allow the microphone only on https pages (localhost is the one exception), so a phone on the same Wi-Fi needs
+# https.  The certificate is self-signed: the phone warns once ("not private"), the person taps Advanced -> Proceed.
+CERT_DIR = HERE / "out" / "cert"                        # git-ignored (out/): the private key never leaves this laptop
+
+
+def lan_ip():
+    """This laptop's address on the Wi-Fi.  connect() on a UDP socket sends no packet: it only asks the OS which
+    network interface it would use."""
+    import socket
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("10.255.255.255", 1))
+        return s.getsockname()[0]
+    except OSError:
+        return None
+    finally:
+        s.close()
+
+
+def ensure_cert(ip):
+    """Make (once) a self-signed certificate for localhost + this laptop's Wi-Fi address; remade if the address changed."""
+    key, crt, ips = CERT_DIR / "key.pem", CERT_DIR / "cert.pem", CERT_DIR / "ips.txt"
+    want = " ".join(sorted({"127.0.0.1"} | ({ip} if ip else set())))
+    if key.exists() and crt.exists() and ips.exists() and ips.read_text().strip() == want:
+        return key, crt
+    CERT_DIR.mkdir(parents=True, exist_ok=True)
+    san = ",".join(["DNS:localhost"] + [f"IP:{x}" for x in want.split()])
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "825", "-subj",
+                    "/CN=bengali-chat-local", "-addext", f"subjectAltName={san}", "-keyout", str(key), "-out", str(crt)],
+                   check=True, capture_output=True)
+    key.chmod(0o600)
+    ips.write_text(want)
+    return key, crt
+
+
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "7861"))       # PORT=7862 for a second copy (tests) next to a running one
-    print(f"Open http://127.0.0.1:{port}")
-    uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
+    if os.environ.get("HTTPS") == "1":               # phones (D47): reachable on the Wi-Fi, https
+        ip = lan_ip()
+        key, crt = ensure_cert(ip)
+        print(f"Laptop: https://localhost:{port}", flush=True)
+        print(f"Phone (same Wi-Fi): https://{ip}:{port}" if ip else "No Wi-Fi address found: is the laptop online?", flush=True)
+        print("The phone warns that the certificate is not trusted (we made it ourselves). "
+              "Chrome: Advanced -> Proceed.  iPhone Safari: Show Details -> visit this website.", flush=True)
+        uvicorn.run(app, host="0.0.0.0", port=port, ssl_keyfile=str(key), ssl_certfile=str(crt), log_level="warning")
+    else:
+        print(f"Open http://127.0.0.1:{port}")
+        uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")

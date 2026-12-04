@@ -2,6 +2,7 @@
 Conversation test suite (D33: open-ended chat).  Runs every scenario in interview/scenarios/edge_cases.json against the
 REAL models and checks what happened.  FICTIONAL answers only.
 
+  cd chatbot
   .venv/bin/python -m interview.test_edge_cases                  # text mode (fast: tests the logic)
   .venv/bin/python -m interview.test_edge_cases --voice          # answers spoken by Mac voices (Bengali/Hindi/English)
   .venv/bin/python -m interview.test_edge_cases --only declines_personal,wrap_up_at_10_min
@@ -12,8 +13,9 @@ Three kinds of check:
   - per turn (from the JSON): language, kind, topic changed?, personal questions still OK?, what the code did,
     words the bot must / must not say, danger, name remembered
   - at the end: finished?, why it ended, number of topics, personal questions OK?
-A scenario can move the clock forward ("clock": {"3": 600} = before answer 3, pretend 600 s have passed) to test the
-10-minute wrap-up and the 15-minute cap without waiting.  Network failures are retried once, then reported as
+A scenario can move the clock forward ("clock": {"3": 600} = before answer 3, pretend 600 s have passed) and set how
+long the person has spoken ("speech": {"3": 40}) to test the 5-minute target, the 2-minute push and the 10-minute cap
+(D45) without waiting.  Network failures are retried once, then reported as
 "skipped: network" (not pass, not fail).  Report: interview/test_results/ (tracked in git, fictional data).
 """
 import argparse, asyncio, json, re, statistics, sys, time
@@ -105,10 +107,14 @@ async def run_one(key, sc, voice):
             g = await iv.start()
             rec["greeting"] = g["said"]
             for name, ok, got in every_reply_checks(g["said"]):
+                if name.startswith("reply not too long"):
+                    continue                                 # D46: the intro is a fixed, deliberately longer line
                 rec["checks"].append({"turn": 0, "check": name, "ok": ok, "got": got, "always": True})
             for n, ans in enumerate(sc["answers"], 1):
                 if str(n) in sc.get("clock", {}):
                     iv.clock_offset = sc["clock"][str(n)]          # pretend time has passed (wrap-up / cap tests)
+                if str(n) in sc.get("speech", {}):
+                    iv.person_speech_s = sc["speech"][str(n)]       # D45: pretend the person has spoken this many seconds
                 before = iv.stats()
                 r = await (iv.answer_audio(speak_to_pcm16k(ans, voice_for(ans)), source=f"computer voice ({voice_for(ans)})")
                            if voice else iv.answer_text(ans))

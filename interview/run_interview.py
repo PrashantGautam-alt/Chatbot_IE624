@@ -2,9 +2,9 @@
 Run one conversation in the terminal (D33: open-ended chat).  FICTIONAL test answers only.
 
   # answers spoken by the Mac's Bengali voice (Piya), one line = one push-to-talk turn
-  .venv/bin/python -m interview.run_interview --script interview/scenarios/chat_smoke.txt --voice
+  .venv/bin/python -m interview.run_interview --script interview/scenarios/theft.txt --voice
   # same answers sent as text (fast debugging; the product itself is voice-only)
-  .venv/bin/python -m interview.run_interview --script interview/scenarios/chat_smoke.txt
+  .venv/bin/python -m interview.run_interview --script interview/scenarios/theft.txt
 
 Prints each turn, saves the summary JSON and the bot's voice (all turns) in interview/out/.
 """
@@ -17,7 +17,7 @@ CHATBOT_DIR = Path(__file__).resolve().parent.parent
 
 
 def load_key():
-    """GEMINI_API_KEY from the environment, else from .env (git-ignored; never commit a key)."""
+    """GEMINI_API_KEY from the environment, else from chatbot/.env (git-ignored; never commit a key)."""
     if os.environ.get("GEMINI_API_KEY"):
         return os.environ["GEMINI_API_KEY"].strip()
     env = CHATBOT_DIR / ".env"
@@ -25,7 +25,7 @@ def load_key():
         for line in env.read_text().splitlines():
             if line.startswith("GEMINI_API_KEY="):
                 return line.split("=", 1)[1].strip().strip('"').strip("'")
-    sys.exit("No GEMINI_API_KEY: put it in .env (see .env.example) or set the environment variable")
+    sys.exit("No GEMINI_API_KEY: put it in chatbot/.env (see chatbot/.env.example) or set the environment variable")
 
 
 def has_computer_voice():

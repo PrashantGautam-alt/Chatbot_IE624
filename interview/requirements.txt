@@ -1,0 +1,8 @@
+# Only what the voice interviewer needs (the big ../requirements.txt also has torch etc. for the old speech tests).
+# Versions = what runs on Prashant's Mac (Python 3.12), 26 Nov 2026.
+google-genai==3.6.1
+fastapi==0.165.0
+uvicorn==0.54.0
+# optional: the older Gradio fallback page (interview/page.py)
+# gradio==6.32.0
+websockets==17.4   # streaming (D37): WebSocket support for uvicorn

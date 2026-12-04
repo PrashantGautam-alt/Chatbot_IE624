@@ -21,7 +21,7 @@ import array, asyncio, math, os, time
 
 from google.genai import types
 
-from interview.session import (Interview, _words, script_language, _cache_file, generate_json, TEXT_MODEL,
+from interview.session import (Interview, _words, overlap, script_language, _cache_file, generate_json, hedged_json, TEXT_MODEL,
                                TEXT_FALLBACKS, TOPICS, HARD_CAP, WRAP_UP_AT,
                                SHORT_ANSWER_WORDS, SHORT_STREAK_FOR_NEW_TOPIC, MAX_TURNS_PER_TOPIC, NUDGE_AT,
                                ASK_IF_STOP_AFTER_REFUSALS, FOREIGN, LANG_NAME, TRANSCRIPTION_LANGUAGES,
@@ -42,7 +42,7 @@ SAFETY_TOOL = types.Tool(function_declarations=[types.FunctionDeclaration(
     parameters=types.Schema(type="OBJECT", properties={"category": types.Schema(
         type="STRING", enum=["none", "goodbye", "decline", "danger"],
         description="danger = the person is in danger now or wants to harm themselves; goodbye = the person ends or "
-                    "wants to end the conversation (also casually); decline = does not want to talk about this or "
+                    "wants to end the conversation (also casually, or says no when asked whether to keep talking); decline = does not want to talk about this or "
                     "about themselves, or asks to change the subject; none = anything else"),
         "language": types.Schema(
             type="STRING", enum=["bn", "hi", "en", "other"],
@@ -58,7 +58,7 @@ It is not from the person: never read it aloud and never mention it. Hidden stee
 
 LANGUAGE, again (demo): EVERY reply is in Bengali only, even when the person speaks English or Hindi for many turns
 in a row, and even when they ask you to switch. Never answer in Hindi or English.
-GREETING: the greeting ("নমস্কার! আমি একটি বাংলা কথোপকথনের সহকারী...") was already said at the very start. Never say
+GREETING: the greeting ("নমস্কার! আমি আপনার সঙ্গে প্রায় পাঁচ মিনিট কথা বলব...") was already said at the very start. Never say
 it again and do not introduce yourself again unless asked who you are. If the person only greets you ("hello",
 "hi", "নমস্কার"), greet back in a few words and go on with the conversation."""
 
@@ -109,7 +109,8 @@ class HandsFree(Interview):
 
     def __init__(self, api_key, out_audio, out_json, **kw):
         super().__init__(api_key, log_name=kw.pop("log_name", "handsfree"), **kw)
-        self.out_audio, self.out_json = out_audio, out_json
+        self.out_json = out_json
+        self._send_audio = out_audio
         self.seq = 0                    # bot turn id (greeting = 0)
         self.cur = None                 # the current bot turn (dict)
         self.mic_buf = bytearray()      # person's audio since the last turn boundary
@@ -128,7 +129,7 @@ class HandsFree(Interview):
         self.reader = None
         self.input_source = "mic"
         self.latency = []               # per turn: seconds from end of speech to flag / to first audio
-        # hands-free additions
+        # demo_conversational additions
         self.reconnects = 0
         self._msgs_since_connect = 0
         self._resumed = False
@@ -248,6 +249,12 @@ class HandsFree(Interview):
         await self.live._ws.close(code=1011, reason="test drop")
 
     # ---------- start / input / end ----------
+    async def out_audio(self, turn_id, pcm):
+        """Every piece of the bot's voice the page will play: also goes on the whole-conversation recording (D44)."""
+        if self.recorder:
+            self.recorder.live_bot(turn_id, pcm)
+        await self._send_audio(turn_id, pcm)
+
     async def start(self):
         self.t_start = time.monotonic()
         self.reader = asyncio.create_task(self._read_loop())
@@ -271,6 +278,8 @@ class HandsFree(Interview):
         """A piece of the person's microphone (16 kHz mono 16-bit PCM)."""
         if self.closed or self.done:
             return
+        if self.recorder:
+            self.recorder.live_mic(pcm)                 # whole-conversation recording (D44)
         self.mic_buf.extend(pcm)
         if len(self.mic_buf) > MIC_BUFFER_MAX_S * 32000:
             del self.mic_buf[:len(self.mic_buf) - MIC_BUFFER_MAX_S * 32000]
@@ -287,6 +296,8 @@ class HandsFree(Interview):
 
     def barge(self, turn_id, played_ms):
         """The page heard the person talk over the bot: it stopped playback.  Drop the rest of that turn."""
+        if self.recorder:
+            self.recorder.live_cut(turn_id, played_ms)
         t = self.cur
         if t and t["id"] == turn_id:
             t["cancelled"] = True
@@ -298,6 +309,8 @@ class HandsFree(Interview):
 
     def played(self, turn_id, played_ms):
         """After Gemini's own `interrupted`: how much of that turn the person actually heard."""
+        if self.recorder:
+            self.recorder.live_cut(turn_id, played_ms)
         for t in (self.cur, self.last_cut):
             if t and t["id"] == turn_id and t.get("played_ms") is None:
                 t["played_ms"] = played_ms
@@ -456,11 +469,6 @@ class HandsFree(Interview):
             ev.append("time cap: goodbye")
             t["closing"] = True
             answer = DO_TIME_UP
-        elif self.phase == "wrap_up" and self.wrap_turn is not None and n >= self.wrap_turn + 2:
-            self.stop_reason = f"time target reached (~{WRAP_UP_AT // 60} min)"
-            ev.append("time target reached: goodbye")
-            t["closing"] = True
-            answer = DO_TIME_UP
         elif cat == "decline":
             personal = TOPICS[self.topic][2] and self.personal_ok
             if personal:
@@ -563,8 +571,8 @@ class HandsFree(Interview):
         t0 = time.perf_counter()
         last_bot = next((x["text"] for x in reversed(self.turns) if x["who"] == "BOT"), "")
         models = [TEXT_MODEL] + [m for m in TEXT_FALLBACKS if m != TEXT_MODEL]
-        data, model = await generate_json(self.client, GATE.format(last_bot=last_bot[:300], heard=heard[:600]),
-                                          models, log=self._note, timeout=5, budget=10)
+        data, model = await hedged_json(self.client, GATE.format(last_bot=last_bot[:300], heard=heard[:600]),
+                                        models, log=self._note, timeout=5, budget=10)   # D48: backup after 1.5 s
         self._note("fast_gate", {"model": model, "data": data, "s": round(time.perf_counter() - t0, 2)})
         return data, round(time.perf_counter() - t0, 2)
 
@@ -684,6 +692,12 @@ class HandsFree(Interview):
                 self.forced = None
             if said:
                 self.turns.append({"who": "BOT", "text": said})
+            if t["flag"] == "greeting" and said and t["audio"] and not t["cancelled"]:
+                # D46: a new greeting is said by Gemini the first time; keep its audio if it was said word for word
+                # (same rule as push-to-talk), so later conversations start at once with the exact sentence
+                f = _cache_file(self.live_model, "greeting|" + GREETING)
+                if not f.exists() and overlap(GREETING, said) >= 0.8 and overlap(said, GREETING) >= 0.8:
+                    f.write_bytes(bytes(t["audio"]))
             asyncio.ensure_future(self.out_json({"type": "bot_line", "turn": t["id"], "said": said, "label": t["flag"],
                                                  "stats": self.stats()}))
             if self.stop_reason and not self.done and t["flag"] == "goodbye":
@@ -805,17 +819,20 @@ class HandsFree(Interview):
                 events.append("will invite the person to speak Bengali (gently)")
         elif lang == "bn":
             self.foreign_streak = 0
+        nudge += self._push_note(events)                 # D45: behind on the person's speech -> invite longer answers
         if said and not t["cancelled"] and any(ch.isascii() and ch.isalpha() for ch in said) and \
                 sum(ch.isascii() and ch.isalpha() for ch in said) > len(said) * 0.5:
             events.append("reply was not in Bengali (cannot be redone while streaming)")
         # plan for the NEXT reply (goes into the next function answer)
         profile = self._profile_note()
-        if self.elapsed() >= WRAP_UP_AT and self.phase == "talk":
-            self.phase, self.wrap_turn = "wrap_up", n
+        if self.phase == "wrap_up":              # D49: the 5-minute question was asked: carry on until goodbye / 10 min
+            self.phase = "talk"
+            events.append("5-minute question asked: carrying on until the person says goodbye (stop at 10 min)")
+        if self.phase == "talk" and self._should_wrap():
+            self.phase, self.wrap_turn, self.wrap_asked = "wrap_up", n, True
             self._last_steer = WRAP_UP_NOTE
-            events.append(f"about {WRAP_UP_AT // 60} minutes: wrapping up")
-        elif self.phase == "wrap_up":
-            self._last_steer = WRAP_UP_NOTE
+            events.append(f"{self.elapsed() / 60:.1f} min, person spoke {round(self.person_speech_s)} s: "
+                          f"5 minutes done, asking: continue or stop?")
         elif change:
             self._last_steer = STEER_NEW_TOPIC.format(topic=TOPICS[self.topic][1], why=why, nudge=nudge, profile=profile)
         # ---- conversation policy (demo): follow the person, let talkers talk, change strategy before topic ----

@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
 <title>Bengali Voice Assistant</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -268,6 +269,8 @@ body.is-danger .danger{display:block}
 .recs{margin-top:16px;text-align:left}
 .recs h4{font-size:12.5px;font-weight:500;color:var(--muted);margin:14px 0 6px}
 .recs audio{width:100%;height:34px;margin:4px 0 2px;filter:invert(.9) hue-rotate(180deg)}
+.recs .dlrow{margin:6px 0 10px}
+.recs .dlbtn{display:inline-block;text-decoration:none;color:inherit}
 .rturn{padding:10px 0;border-top:1px solid var(--line)}
 .rturn .rl{font-size:11.5px;color:var(--faint)}
 .rturn .rt{font-size:13.5px;margin:3px 0}
@@ -302,6 +305,57 @@ body.is-danger .danger{display:block}
   .card{width:100%}
   .row{gap:24px}
 }
+/* ---------- phones (D47, 3 Dec) ---------- */
+/* the real visible height (the phone's address bar comes and goes) + room for the notch and the home bar */
+@supports (height:100dvh){html,body{height:100dvh}}
+header{padding-top:max(22px,env(safe-area-inset-top))}
+.controls{padding-bottom:max(30px,calc(env(safe-area-inset-bottom) + 14px))}
+/* screens scroll instead of being cut off; the auto margins keep them centred when they fit */
+.view{overflow-y:auto;overflow-x:hidden;justify-content:flex-start;-webkit-overflow-scrolling:touch}
+.view > :first-child{margin-top:auto}
+.view > :last-child{margin-bottom:auto}
+.nomic{display:none;margin-top:16px;max-width:560px;padding:12px 14px;border-radius:14px;font-size:13.5px;line-height:1.45;
+  background:rgba(60,14,8,.85);border:1px solid rgba(255,120,90,.35);color:#ffd9cf;text-align:left}
+body.no-mic .nomic{display:block}
+@media (hover:none){.card:hover,.cta:hover,.mic:hover:not(:disabled){transform:none}}
+/* small screens: the (invisible) controls bar takes no room on the start screen, so Start fits */
+@media (max-width:600px),(max-height:720px){body:not(.is-live) .controls{display:none}}
+@media (max-width:600px){
+  header{padding:12px 14px;padding-top:max(12px,env(safe-area-inset-top))}
+  .brand b{display:none}
+  .hright{gap:8px}
+  .capbtn,.pill{padding:7px 10px;font-size:12px}
+  .view{padding:0 18px}
+  .orbwrap.home-orb{--orb:min(92px,12vh);margin-bottom:12px}
+  .orbwrap.home-orb::before{inset:-30px}
+  h1{font-size:34px}
+  .bnsub{margin-top:8px;font-size:16px}
+  .cards{gap:8px;margin-top:18px;width:100%}
+  .card{min-height:0;padding:12px 14px;flex-direction:row;align-items:flex-start;justify-content:flex-start;gap:12px}
+  .card svg{flex:none;margin-top:2px}
+  .card b{margin-top:0;font-size:14px}
+  .card span{font-size:12.5px}
+  .cta{margin-top:20px;width:100%;justify-content:center;padding:16px 24px}
+  .fine{margin-top:14px;margin-bottom:16px}
+  :root{--orb:min(130px,17vh)}
+  .orbwrap{margin-bottom:16px}
+  .big{font-size:22px}.big.m{font-size:19px}.big.s{font-size:17px}
+  body:not(.caps-off) #live:not(.cap-failed) .big{font-size:15px}
+  body:not(.caps-off) #live:not(.cap-failed) .bigtr{font-size:22px}
+  body:not(.caps-off) #live:not(.cap-failed) .bigtr.m{font-size:19px}
+  body:not(.caps-off) #live:not(.cap-failed) .bigtr.s{font-size:17px}
+  .bigtr{font-size:15px}
+  #live .you, body:not(.caps-off) #live:not(.cap-failed) .you{font-size:14px}
+  .controls{padding:6px 14px;padding-bottom:max(18px,calc(env(safe-area-inset-bottom) + 10px));gap:10px}
+  .typebar{padding-left:10px;gap:6px}
+  .typebar select{max-width:86px}
+  .typebar input{font-size:16px}   /* 16 px or more: iPhone does not zoom in when the box is tapped */
+  .panel{width:100vw;border-radius:0}
+  .tabbody{padding:6px 14px calc(20px + env(safe-area-inset-bottom))}
+  .ph{padding-top:max(16px,env(safe-area-inset-top))}
+  .ghost{padding:12px 16px}
+  .msg .b{max-width:92%}
+}
 </style>
 </head>
 <body data-s="idle">
@@ -333,10 +387,12 @@ body.is-danger .danger{display:block}
           <div class="card"><svg viewBox="0 0 24 24"><path d="M12 2c.6 4.6 2.4 7.4 10 10-7.6 2.6-9.4 5.4-10 10-.6-4.6-2.4-7.4-10-10 7.6-2.6 9.4-5.4 10-10z"/></svg>
             <div><b>A natural chat</b><span>Your day, food, films, festivals… whatever you like to talk about</span></div></div>
           <div class="card"><svg viewBox="0 0 24 24"><path d="M12 2c.6 4.6 2.4 7.4 10 10-7.6 2.6-9.4 5.4-10 10-.6-4.6-2.4-7.4-10-10 7.6-2.6 9.4-5.4 10-10z"/></svg>
-            <div><b>About 10 minutes</b><span>Stop whenever you like</span></div></div>
+            <div><b>About 5 minutes</b><span>Stop whenever you like</span></div></div>
         </div>
         <button class="cta" id="startBtn">Start conversation
           <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+        <p class="nomic" id="nomic">The microphone is blocked on this address. On a phone, open the <b>https://</b> address
+          the server printed (start it with HTTPS=1), and accept the certificate warning once.</p>
         <p class="fine">Test version. Conversations are logged for a university research project on Bengali speech.</p>
       </section>
 
@@ -464,9 +520,30 @@ function capEl(el, text) {
 }
 $('#capBtn').onclick = () => setCapLang({hi: 'en', en: 'off', off: 'hi'}[capLang]);
 
+/* ---------- phones (D47) ---------- */
+// the mic exists only on secure pages (https, or localhost on the laptop itself)
+const MIC_OK = !!(window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+function micError() {
+  return MIC_OK ? 'Please allow the microphone for this page (browser settings → site permissions)'
+    : 'The microphone is blocked on this address. Open the https:// address instead.';
+}
+// keep the screen on while a conversation runs (a phone sleeps after ~30 s without a touch, which would cut it)
+let wakeLock = null;
+async function keepAwake(on) {
+  if (!('wakeLock' in navigator)) return;
+  try {
+    if (on && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); }
+    if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch (e) {}
+}
+const convoOn = () => document.body.classList.contains('is-live') && !['idle', 'done'].includes(document.body.dataset.s);
+new MutationObserver(() => keepAwake(convoOn())).observe(document.body, {attributes: true, attributeFilter: ['class', 'data-s']});
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(convoOn()); });
+
 /* ---------- audio + orb ---------- */
 function ensureCtx() {
   if (ctx) return;
+  try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch (e) {}   // iPhone (D47)
   ctx = new (window.AudioContext || window.webkitAudioContext)();
   outAn = ctx.createAnalyser(); outAn.fftSize = 512; outAn.connect(ctx.destination);
   micAn = ctx.createAnalyser(); micAn.fftSize = 512;          // not connected to speakers (no echo)
@@ -571,10 +648,10 @@ function renderSession(st) {
   const share = s.person_share == null ? '–' : Math.round(s.person_share * 100) + '%';
   const done = (s.topics_done || []).filter(t => t !== s.topic);
   $('#sess').innerHTML = `
-    <div class="timer"><b>${mmss(el)}</b><span>target ${mmss(s.wrap_up_at_s)} · cap ${mmss(s.hard_cap_s)} · ${esc(s.phase)}</span></div>
+    <div class="timer"><b>${mmss(el)}</b><span>target ${mmss(s.wrap_up_at_s)} · cap ${mmss(s.hard_cap_s)} · ${esc(s.phase)}${s.extended ? ' · extended (under 2 min of voice at 5 min)' : ''}</span></div>
     <div class="progress"><i style="width:${pct}%"></i></div>
     <div class="grid">
-      <div class="kv"><small>Person spoke${s.person_speech_estimated ? ' (estimated)' : ''}</small><b>${mmss(s.person_speech_s)}</b></div>
+      <div class="kv"><small>Person spoke${s.person_speech_estimated ? ' (estimated)' : ''}${s.min_person_speech_s ? ' · aim ' + mmss(s.min_person_speech_s) : ''}</small><b>${mmss(s.person_speech_s)}${s.min_person_speech_s && s.person_speech_s >= s.min_person_speech_s ? ' ✓' : ''}</b></div>
       <div class="kv"><small>Person's share of talking</small><b>${share}</b></div>
       <div class="kv"><small>Turns</small><b>${s.turns}</b></div>
       <div class="kv"><small>Personal questions</small><b>${s.personal_ok ? 'OK' : 'declined → general topics'}</b></div>
@@ -615,16 +692,21 @@ function renderSummary(s) {
   };
   $('#sumTab').hidden = false; showTab('sum'); panel(true);
 }
-// Post-session screen (step 2, D34; amended: ONE file, only the person's voice): one player + the transcript, with
-// where each answer sits inside that file
+// Post-session screen (step 2, D34; D44 adds the whole conversation): two players + the transcript, with where each
+// answer sits inside the person-only file
 function renderRecordings(s) {
   const sid = s.session_id, recs = (s.recordings || []).filter(r => r.turn > 0);
   if (!sid || !recs.length) return '';
-  const file = `/api/session/${sid}/file/person_16k.wav`;
+  const file = `/api/session/${sid}/file/person_16k.wav`, convo = `/api/session/${sid}/file/conversation_24k.wav`;
   const anyAudio = recs.some(r => r.person_seconds);
-  let html = `<div class="recs"><h4>Recording · session ${esc(sid)}</h4>`;
-  if (anyAudio) html += `<div class="rl" style="font-size:12px;color:var(--muted)">The person's voice only, all answers in one file</div>
-    <audio controls preload="metadata" src="${file}"></audio>`;
+  const dl = (href, name, label) => `<a class="ghost dlbtn" href="${href}" download="${name}">${label}</a>`;
+  let html = `<div class="recs"><h4>Recordings · session ${esc(sid)}</h4>
+    <div class="rl" style="font-size:12px;color:var(--muted)">1 · The whole conversation (you and the assistant)</div>
+    <audio controls preload="metadata" src="${convo}"></audio>
+    <div class="dlrow">${dl(convo, `conversation_${sid}.wav`, 'Download full conversation (WAV)')}</div>`;
+  if (anyAudio) html += `<div class="rl" style="font-size:12px;color:var(--muted)">2 · The person's voice only, all answers in one file</div>
+    <audio controls preload="metadata" src="${file}"></audio>
+    <div class="dlrow">${dl(file, `person_${sid}.wav`, 'Download your voice only (WAV)')}</div>`;
   html += '<h4>What was said</h4>';
   for (const r of recs) {
     const synthetic = String(r.source || '').startsWith('computer');
@@ -632,7 +714,7 @@ function renderRecordings(s) {
     html += `<div class="rturn"><div class="rl">Turn ${r.turn}${when}${r.language ? ' · ' + esc(r.language) : ''}${synthetic ? '<span class="syn">computer voice, not a real speaker</span>' : ''}</div>
       ${r.heard ? `<div class="rt">${esc(r.heard)}</div>` : (r.typed ? `<div class="rt">${esc(r.typed)} <span class="syn">typed (test)</span></div>` : '')}</div>`;
   }
-  return html + (anyAudio ? `<a class="ghost" style="display:inline-block;text-decoration:none;color:inherit" href="${file}" download="person_${sid}.wav">Download recording (WAV)</a>` : '') + '</div>';
+  return html + `<div class="dlrow">${dl(`/api/session/${sid}/zip`, `session_${sid}.zip`, 'Download everything (ZIP)')}</div></div>`;
 }
 // the "YOU SAID" line + the caption line "HEARD" under it (same look); the caption fills in when translated
 function youLine(text, label) {
@@ -721,7 +803,7 @@ async function startRec() {
   ensureCtx(); await ctx.resume();
   if (!micStream) {
     try { micStream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1, echoCancellation: true, noiseSuppression: false, autoGainControl: false}}); }
-    catch (e) { toast('Please allow the microphone for this page'); return; }
+    catch (e) { toast(micError()); return; }
     ctx.createMediaStreamSource(micStream).connect(micAn);
   }
   if (document.body.dataset.s !== 'ready') return;
@@ -787,6 +869,7 @@ $('#endBtn').onclick = () => {
 };
 
 /* ---------- init ---------- */
+document.body.classList.toggle('no-mic', !MIC_OK);
 setState('idle', '');
 resetUI();
 renderSession();
@@ -797,7 +880,7 @@ fetch('/api/info').then(r => r.json()).then(r => { if (!r.computer_voice) $('#kb
 
 <script>
 /* =====================================================================================================
-   HANDS-FREE MODE , built on top of the page above: same views, panel, captions,
+   HANDS-FREE MODE (demo_conversational), built on top of the page above: same views, panel, captions,
    session tab and summary.  Default mode; ?mode=ptt keeps the push-to-talk flow above unchanged.
    Server side: /ws_live + interview/handsfree.py (Gemini notices the end of your turn; replies stream in).
    ===================================================================================================== */
@@ -1040,7 +1123,7 @@ if (HF) (function () {
     play.turns.clear(); play.cut.clear(); play.next = 0; waits.length = 0; muted = false;
     liveTurn = -1; youShown = ''; bigShown = ''; capWant = ''; newSpeech = false;
     try { await openMic(); }
-    catch (e) { toast('Please allow the microphone for this page'); showView('home'); setState('idle', ''); return; }
+    catch (e) { toast(micError()); showView('home'); setState('idle', ''); return; }
     if (my !== epoch) return;
     setState('connecting', 'Connecting to the assistant…');
     ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws_live`);

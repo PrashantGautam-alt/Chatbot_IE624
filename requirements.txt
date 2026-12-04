@@ -1,5 +1,0 @@
-# Python 3.11 or 3.12 (tested on 3.12). Also needs ffmpeg on the PATH.
-google-genai==3.6.1
-fastapi==0.165.0
-uvicorn==0.54.0
-websockets==17.4

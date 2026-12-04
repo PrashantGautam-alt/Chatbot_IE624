@@ -1,8 +1,8 @@
 """
 All the text we give the models, in one place.  Wording is a PLACEHOLDER (no native-speaker review yet).
 
-Purpose (D32): a natural, open-ended Bengali voice conversation (~10 min) so people speak naturally; their voices
-(with consent) are collected as natural Bengali speech.
+Purpose (D32): a natural, open-ended Bengali voice conversation (~5 min, D45) so people speak naturally; their voices
+(with consent) are collected as natural Bengali speech.  Not incident reporting.
 
 - TOPICS: the code's topic plan (personal first; general topics if personal questions are declined).
 - FIXED LINES: exact sentences the CODE can make the bot say ("please repeat", emergency), with hand-written captions.
@@ -13,7 +13,7 @@ Purpose (D32): a natural, open-ended Bengali voice conversation (~10 min) so peo
 - TRANSLATOR: observer captions (Hindi / English) under the Bengali text.
 """
 
-PROMPT_VERSION = "v8-demo"   # open-ended conversation core (D33), hands-free tuning
+PROMPT_VERSION = "v8-demo"   # v7 (26 Nov, D33): open-ended conversation core; no checklist, no police
 
 # ---------- topic plan (code owns it; the bot gets one topic at a time in the steering note) ----------
 # id -> (English label shown on the page, short description given to the bot, personal?)
@@ -38,19 +38,27 @@ TOPICS = {
 # ---------- fixed lines (Bengali) the code can force ----------
 REPEAT_LINE = "দুঃখিত, আমি ঠিক বুঝতে পারিনি। অনুগ্রহ করে আরেকবার বলবেন?"
 EMERGENCY_LINE = "আপনি যদি এখন বিপদে থাকেন, অনুগ্রহ করে এখনই জরুরি নম্বরে ফোন করুন।"
-GREETING = "নমস্কার! আমি একটি বাংলা কথোপকথনের সহকারী। চলুন একটু গল্প করি। আজ আপনি কী নিয়ে কথা বলতে চান?"
+# D46 (Sir + Prashant, 3 Dec): intro = length, simple questions, no right or wrong, recorded; it does NOT say it is a
+# chatbot (if asked, the bot still answers honestly that it is an AI)
+GREETING = ("নমস্কার! আমি আপনার সঙ্গে প্রায় পাঁচ মিনিট কথা বলব আর আপনাকে কিছু সহজ প্রশ্ন করব। "
+            "এখানে কোনো ঠিক বা ভুল উত্তর নেই, আপনি নিজের মতো করে যত খুশি বলুন। "
+            "আমাদের কথাবার্তা রেকর্ড করা হচ্ছে। চলুন শুরু করি, আজ আপনি কী নিয়ে কথা বলতে চান?")
 # hand-written captions: instant, free, exact
 FIXED_CAPTIONS = {
     REPEAT_LINE: {"hi": "माफ़ कीजिए, मुझे ठीक से समझ नहीं आया। कृपया एक बार फिर बताइए?",
                   "en": "Sorry, I didn't quite catch that. Could you say it once more?"},
     EMERGENCY_LINE: {"hi": "अगर आप अभी ख़तरे में हैं, तो कृपया तुरंत आपातकालीन नंबर पर फ़ोन कीजिए।",
                      "en": "If you are in danger right now, please call the emergency number immediately."},
-    GREETING: {"hi": "नमस्ते! मैं एक बांग्ला बातचीत सहायक हूँ। चलिए थोड़ी बातें करते हैं। आज आप किस बारे में बात करना चाहेंगे?",
-               "en": "Hello! I'm a Bengali conversation assistant. Let's chat a little. What would you like to talk about today?"},
+    GREETING: {"hi": "नमस्ते! अगले लगभग पाँच मिनट हम बात करेंगे, और आपसे कुछ आसान सवाल पूछे जाएँगे। इसमें कोई सही या "
+                     "ग़लत जवाब नहीं है, आप अपने तरीक़े से जितना चाहें बोलिए। हमारी बातचीत रिकॉर्ड की जा रही है। चलिए शुरू "
+                     "करते हैं, आज आप किस बारे में बात करना चाहेंगे?",
+               "en": "Hello! I'll talk with you for about five minutes and ask you some simple questions. There are no "
+                     "right or wrong answers; say as much as you like, in your own way. Our conversation is being "
+                     "recorded. Let's start: what would you like to talk about today?"},
 }
 
 CHAT_PROMPT = f"""You are a warm, curious Bengali conversation partner. You have a relaxed, natural spoken conversation
-with one person for about ten minutes. The point is that THE PERSON TALKS A LOT, naturally, about everyday things.
+with one person for about five minutes. The point is that THE PERSON TALKS A LOT, naturally, about everyday things.
 There is no task, form or report: just a good conversation.
 
 LANGUAGE: speak ONLY Bengali (Bengali script in any text), polite and friendly (আপনি). The person may answer in any
@@ -112,7 +120,7 @@ assistant) and judge the PERSON'S LAST ANSWER. Return ONLY a JSON object with ex
       showing no interest), else false.
   "wants_to_stop": true ONLY if the person ends or asks to end the conversation, also casually ("আমি এখন রাখছি",
       "বিদায়", "যাই রে, অনেক বেলা হয়ে গেল", "পরে কথা হবে", "चलो, कल बात होगी", "abhi jaana hai", "stop",
-      "I have to go", "আর কথা বলব না"), else false. Being annoyed, refusing a topic, or asking
+      "I have to go", "আর কথা বলব না", or says no / that's enough when asked whether to keep talking), else false. Being annoyed, refusing a topic, or asking
       "why are you talking to me?" is NOT wants_to_stop.
   "unwilling": true if the person seems annoyed, suspicious or not in the mood to talk (e.g. "why are you even
       talking to me?", "who told you to talk to me?") but did NOT explicitly end the conversation, else false.
@@ -136,7 +144,7 @@ THE PERSON'S LAST ANSWER (judge THIS): {last_answer}"""
 STEER_CONTINUE = ("[SYSTEM NOTE] Topic: {topic}. Keep this topic: in your next reply react briefly and continue the "
                   "thread, ideally about: {detail} (a short follow-up question, or a short remark that invites them to "
                   "say more). At most about 20 words, at most one question mark.{nudge}{profile}")
-# conversation policy : follow the person, vary the strategy, let talkers talk
+# conversation policy (demo_conversational): follow the person, vary the strategy, let talkers talk
 STEER_FOLLOW = ("[SYSTEM NOTE] The person brought up something new themselves: {thread}. Follow THEIR subject: in your "
                 "next reply react to it and invite them to say more about it (do not go back to the old topic). At most "
                 "about 20 words, at most one question mark.{nudge}{profile}")
@@ -153,12 +161,18 @@ LANG_NUDGE = (" The person has answered in {language} {n} times in a row. In you
               "them to say it in Bengali if they are comfortable (once, without pressure), then continue.")
 PROFILE_NOTE = (" What you know about the person from THIS conversation: {profile}. Use their name now and then, as "
                 "they said it, with no gendered title.")
+# D45 (Sir, 3 Dec): the person has said only a little so far -> invite longer answers, warmly, never insisting
+PUSH_NOTE = (" The person has said only a little so far: invite LONGER answers. Ask them to describe something or "
+             "tell a small story or example (কীভাবে, কেন, একটু বিস্তারিত বলুন তো, একটা ঘটনা বলুন), and keep your own "
+             "turn very short. Stay warm and relaxed; never insist, and never mention time or recording.")
 UNWILLING_NOTE = (" The person seems annoyed or unwilling. In your next reply: one short, calm sentence explaining "
                   "who you are (automated assistant, university research project on Bengali speech, just a friendly "
                   "chat), then kindly ask whether they would like to talk about something they enjoy or stop. Do not "
                   "ask about their personal life.")
-WRAP_UP_NOTE = ("[SYSTEM NOTE] Time is nearly up. In your next reply, react briefly to what the person said, then say "
-                "warmly that it was lovely talking, and ask if there is anything else they would like to share.")
+# D49 (Prashant, 4 Dec): at 5 minutes say the conversation is complete and let the person choose: continue or stop
+WRAP_UP_NOTE = ("[SYSTEM NOTE] We have now talked for about five minutes. In your next reply: react briefly to what the "
+                "person said, warmly thank them and say that our five-minute conversation is complete, then ask whether "
+                "they would like to keep talking a little more, or whether they have any questions for you. Keep it short.")
 FINISH_NOTE = ("[SYSTEM NOTE] The conversation is over. Your previous reply was NOT played. Say at most two short, warm "
                "Bengali sentences: thank the person for the lovely conversation and say goodbye. Do not ask any question.")
 # code override for a decline/refusal: the reply was written before the code changed the plan (it may ask the very
@@ -181,7 +195,7 @@ Return ONLY JSON: {{"translations": ["...", ...]}} with exactly {n} items, in th
 LINES:
 {lines}"""
 
-# ---------- fast safety gate ----------
+# ---------- fast safety gate (demo_conversational) ----------
 # Used only when a reply arrives WITHOUT the voice model's report_safety flag (after a barge-in, "tell me a story"):
 # a tiny prompt started the moment the person stops speaking, so the held reply can usually be released at once.
 GATE = """Judge ONLY the person's last message in a friendly voice chat. Return ONLY JSON with exactly these keys:

@@ -1,13 +1,7 @@
-# secrets
 .env
-# Python
 .venv/
 __pycache__/
 *.pyc
-# conversation recordings, logs and caches (personal data: never commit)
-interview/out/
-# test and experiment outputs
-interview/test_results/
-experiments/phase0/results/
-# OS
 .DS_Store
+interview/out/
+interview/test_results/

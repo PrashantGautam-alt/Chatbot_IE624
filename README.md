@@ -1,203 +1,158 @@
-# Bengali Voice Agent
+# Bengali voice chatbot
 
-A real-time voice agent that holds a natural, open-ended **Bengali** conversation of about ten minutes and records
-**only the person's voice**, to collect natural conversational speech (with consent).
+A voice chatbot that has a natural, friendly conversation in Bengali with a person for about five minutes, so that
+(with their consent) we collect natural Bengali speech. It records the person's voice and the full conversation.
 
-- Speak in **any language**; the agent always answers in **Bengali**.
-- **Hands-free**: just talk. The agent notices when you stop, and you can interrupt it at any time.
-- **Push-to-talk** fallback for noisy rooms.
-- **Safety first**: the voice model must flag danger, goodbyes and refusals *before* it speaks, and nothing unchecked
-  is ever played.
+- Runs in a browser on a laptop or a phone. Hands-free: the person just talks, and can interrupt the bot.
+- Uses Google Gemini through the internet: a live voice model talks, and small text models check safety,
+  follow the topic and make subtitles. **No model runs on your machine.**
+- The person may answer in any language; the bot always replies in Bengali. Subtitles in Hindi and English are
+  shown for observers.
 
-> **The LLM talks; our code decides.** A speech-to-speech model (Gemini Live) produces the conversation. Code that we can
-> test enforces everything that matters: safety, language, topics, timing, when to stop and what is recorded.
-
-IE624 course project by **Prashant Gautam** (24B4526) and **Vaibhav Negi** (24B4503).
-
-**Repository:** <https://github.com/PrashantGautam-alt/Chatbot_IE624/tree/main>
+Built by Prashant Gautam and Vaibhav Negi (IE624, IIT Bombay, with TCA2I), Nov–Dec 2026.
 
 ---
 
-## How it works
-
-```
- browser page                     our server (FastAPI)                       Gemini Live
- ─────────────                    ────────────────────                       ───────────
- microphone (16 kHz, 20 ms) ───►  turn controller (turn ids, holds)  ◄────►  hears + speaks
- echo-aware barge-in gate          safety: tool-call flag → hold → fast gate   end of speech: 1.6 s silence
- playback by turn id      ◄─────  Bengali-only guard                         report_safety() tool call
- live text + captions              recovery: resume, else fresh + replay      session resumption
-                                        │                      │
-                                        ▼                      ▼  (background, never blocks the reply)
-                                  recorder                text model: checker, fast gate,
-                                  person_16k.wav          re-transcription, captions
-                                  session.json            (5 models with fallback)
-```
-
-One hands-free turn:
-
-1. The page streams the microphone to the server; Gemini decides the person has finished after **1600 ms** of silence.
-2. Before saying anything, the voice model must call our tool **`report_safety(category, language)`**
-   (`none` / `goodbye` / `decline` / `danger`). Our answer tells it what to do now: the fixed emergency sentence, a warm
-   goodbye, change the topic, or "reply following this plan" (the topic chosen by our code).
-3. The reply streams to the page as it is generated. If a reply ever arrives **without** a flag, it is **held** until a
-   small four-field check clears it (fail-safe).
-4. A second text model checks every answer in the background (refusal, goodbye, danger, language, a detail to follow
-   up, what the person said about themselves) and can still correct the next turn.
-5. If the person talks over the agent, playback stops at once and the rest of that turn is dropped.
-6. If the connection drops, the server resumes the session, or opens a fresh one and replays the transcript.
-
-Conversation policy (all enforced in code): the agent opens by asking **what the person would like to talk about**,
-follows their topic, then moves through 13 everyday topics (personal ones only while the person is comfortable);
-accepts any refusal; one short question at a time; a gentle invitation to speak Bengali after the 2nd and 5th
-non-Bengali answer; warm wrap-up at 10 minutes and a hard stop at 15; never asks for phone numbers, addresses or IDs;
-never guesses gender or adds gendered titles; says honestly that it is an automated assistant and that the
-conversation is recorded for research.
-
-## Requirements
-
-- **Python 3.11 or 3.12** (tested on 3.12)
-- **ffmpeg** on the PATH (macOS: `brew install ffmpeg`; Ubuntu: `sudo apt install ffmpeg`)
-- A **Gemini API key** (free tier works): <https://aistudio.google.com/apikey>
-- **Chrome** or Edge for the page (microphone access)
-- macOS only for the automated voice tests (they use the `say` command)
-
-## Quick start
+## 0. Get the code
 
 ```bash
 git clone https://github.com/PrashantGautam-alt/Chatbot_IE624.git
 cd Chatbot_IE624
-
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-
-cp .env.example .env          # then put your key in .env:  GEMINI_API_KEY=...
-
-./run.sh                      # or:  .venv/bin/python -m interview.web
 ```
 
-Open **<http://127.0.0.1:7861>** in Chrome, allow the microphone and press **Start**.
+## 1. What you need
 
-| URL | Mode |
+| Need | Notes |
 |---|---|
-| `http://127.0.0.1:7861/` | hands-free (default) |
-| `http://127.0.0.1:7861/?mode=ptt` | push-to-talk: press the button (or hold Space), speak, press again |
+| Python 3.12 | Other 3.11+ versions probably work (not tested) |
+| `ffmpeg` | Used to build the recordings. Check: `ffmpeg -version` |
+| A Gemini API key | Free key: https://aistudio.google.com/apikey (needs a Google account) |
+| Internet | Every turn calls Google's servers |
+| Chrome (laptop or Android) | Safari on iPhone is not tested yet |
 
-Use **headphones** if you can: with laptop speakers the agent's own voice can reach the microphone.
+## 2. Set up (once)
 
-## Output
-
-Every conversation is saved in `interview/out/sessions/<id>/` (git-ignored):
-
-- `person_16k.wav`: only the person's speech, 16 kHz mono, quiet listening time trimmed
-- `session.json`: for every answer, its start and end time in that file, the transcript, the language and the topic
-
-The page also offers the recording for playback and download at the end.
-
-## Configuration
-
-| Variable | Default | Meaning |
-|---|---|---|
-| `GEMINI_API_KEY` | (required) | in `.env` or the environment |
-| `PORT` | `7861` | server port |
-| `CHATBOT_SILENCE_MS` | `1600` | silence that ends a hands-free turn (800 and 1200 ms cut long answers in our tests) |
-| `CHATBOT_PRECHECK` | `shadow` | keyword safety pre-check: logged only, never acts (it failed on held-out data) |
-| `CHATBOT_TEST_HOOKS` | off | `1` enables the deliberate connection drop and forced-language tests; never set in normal use |
-
-Models: voice `gemini-3.8-live`; checker and captions `gemini-3.5-flash-lite` with fallbacks
-`gemini-2.5-flash-lite`, `gemini-3.1-flash-lite`, `gemini-2.5-flash`, `gemini-3.8-flash`. All timeouts and conversation
-rules are constants at the top of `interview/session.py` and `interview/handsfree.py`; all prompts are in
-`interview/prompts.py`.
-
-## Tests
-
-All tests use the real models with **fictional** content. Reports are written to `interview/test_results/`.
-
-**Conversation suites** (no server needed): whole scripted conversations; every reply is checked automatically (Bengali
-script, at most one question, short, no contact details asked, the right reaction to refusals, goodbyes, danger,
-other languages, prompt injection, the 10- and 15-minute limits).
+From this folder (the one with this README):
 
 ```bash
-.venv/bin/python -m interview.test_edge_cases            # text mode
-.venv/bin/python -m interview.test_edge_cases --voice    # answers spoken by computer voices (macOS)
-.venv/bin/python -m interview.test_edge_cases --only declines_personal,immediate_danger
+python3.12 -m venv .venv
+.venv/bin/pip install -r interview/requirements.txt     # 4 packages: google-genai, fastapi, uvicorn, websockets
+cp .env.example .env
 ```
 
-**Hands-free tests** (start a second server first; computer voices stream at real speed through the same path a
-browser uses):
+Open `.env` and put your key in it:
+
+```
+GEMINI_API_KEY=your-key-here
+```
+
+**Never commit `.env`, never share the key in chat or email.** Each person should use their own key (see §6).
+
+## 3. Run it
+
+### On the laptop only
 
 ```bash
-CHATBOT_TEST_HOOKS=1 PORT=7863 .venv/bin/python -m interview.web &
-
-.venv/bin/python -m interview.handsfree_test --port 7863          # 6 steps: Bengali, English, barge-in, decline, danger, goodbye
-.venv/bin/python -m interview.handsfree_test --port 7863 --drop   # same, with a forced connection drop
-.venv/bin/python -m interview.drop_test --port 7863               # drops with a valid and an expired resume handle
-.venv/bin/python -m interview.lang_test --port 7863 --guard       # the agent must always answer in Bengali
-.venv/bin/python -m interview.caption_timing_test --port 7863     # how fast the live text follows the voice
+.venv/bin/python -m interview.web
 ```
 
-**Latency benchmark** and **safety pre-check evaluation**:
+Open http://127.0.0.1:7861 in Chrome → **Start conversation** → allow the microphone → talk.
+At the end, the panel (top-right) → **Summary** plays and downloads the recordings.
+
+### On a phone (same Wi-Fi as the laptop)
+
+Phones allow the microphone only on `https` pages, so start it with:
 
 ```bash
-PORT=7862 .venv/bin/python -m interview.web &
-.venv/bin/python -m interview.latency_bench --port 7862 --sessions 3
-.venv/bin/python -m interview.precheck_eval              # keyword rules vs labelled sentences (offline)
+HTTPS=1 .venv/bin/python -m interview.web
 ```
 
-**Text-only terminal run** (one scripted conversation, useful for debugging):
+It prints an address like `https://192.168.x.y:7861`. Open it on the phone.
+The first time, the phone warns "connection is not private" (we made the certificate ourselves):
+Android → **Advanced → Proceed**. If the page does not load, the Wi-Fi blocks devices from seeing each other:
+connect the laptop to the phone's hotspot and start again.
+
+While `HTTPS=1` runs, anyone on the same Wi-Fi who knows the address can open the page. Press **Ctrl+C** when done.
+
+### Options
+
+| Want | Do |
+|---|---|
+| Push-to-talk instead of hands-free | add `?mode=ptt` to the address |
+| Another port | `PORT=7862 .venv/bin/python -m interview.web` |
+
+**Use wired earphones in a fairly quiet place.** On a loud speaker the bot can hear itself; in a crowd, other
+voices count as speech (not tested yet).
+
+## 4. What a conversation looks like
+
+1. Intro (spoken): about five minutes, simple questions, no right or wrong answers, the conversation is recorded.
+2. The bot asks what the person wants to talk about and follows them; it suggests easy everyday topics if needed.
+3. From 3 minutes: if the person says very little, the bot gently invites longer answers.
+4. At about 5 minutes: the bot says the conversation is complete and asks whether to continue or if they have
+   questions. Continue → it goes on until the person says goodbye; hard stop at 10 minutes.
+5. Safety: a danger sentence → emergency line; "I don't want to talk about this" → change of topic; goodbye → warm
+   goodbye and end.
+
+## 5. Where things are saved
+
+All under `interview/out/` (never in git, it contains people's voices):
+
+| What | Where |
+|---|---|
+| Person's voice only (16 kHz) | `out/sessions/<id>/person_16k.wav` |
+| Whole conversation, person + bot (24 kHz) | `out/sessions/<id>/conversation_24k.wav` |
+| Details of every turn (what was heard, said, timing, checks) | `out/<date>_handsfree.jsonl` |
+
+Treat these files as personal data: don't upload or share them without consent and the lab's data rules.
+
+## 6. Several people at the same time (Sir's question)
+
+**Short answer:** three people talking with the same API key will **not** get mixed up. But with today's code they
+must each run their **own copy** (own laptop). On **one** running server only one conversation works at a time.
+
+| Setup | What happens |
+|---|---|
+| 3 people, each on their own laptop, same key | **Works.** Each conversation is its own separate connection to Google; answers never mix between people. They share the key's limits (below). |
+| 3 people on **one** server (e.g. 3 phones to one laptop) | **Does not work today.** The server keeps one conversation at a time: when the 2nd person presses Start, the 1st person's conversation is closed. This is a design limit of our demo server, not of Gemini, and can be fixed (one conversation per connection). |
+| 3 people, each with their own key | Best: nobody uses up anybody else's limit. Note: Google counts limits per **project**, so several keys from the same Google project still share one limit. |
+
+**Delays and limits.** Google limits each project (number of calls per minute and per day, and how many live voice
+conversations can be open at once). The free plan's limits are low and Google does not publish a clear current
+number for live conversations (one old forum report said 3 at once; **verify** on the AI Studio quota page for your
+project). When a limit is hit, Google refuses the call: you see "could not connect" at Start, or a slower turn while
+the bot falls back to another text model. It does **not** mix up conversations. Each turn also makes about 3–4
+small text-model calls (safety check, topic check, subtitles), so 3 people use those limits about 3× as fast.
+
+**Recommendation:** for a test with several people, give each person their own key from their own Google account,
+or use a paid project (Google lists much higher limits there, e.g. up to 1,000 live sessions per project on
+Google Cloud). For real use by many people, the server needs the "one conversation per connection" fix and should
+run on a lab server or a hosted service, not a laptop.
+
+## 7. Tests
+
+From this folder:
 
 ```bash
-.venv/bin/python -m interview.run_interview --script interview/scenarios/chat_smoke.txt
+.venv/bin/python -m interview.test_edge_cases                 # conversation suite, text mode (uses your key)
+.venv/bin/python -m interview.hedge_test                      # backup-model logic, fake models (no key needed)
+PORT=7863 .venv/bin/python -m interview.web &                 # a second server for the voice test
+.venv/bin/python -m interview.handsfree_test --port 7863      # hands-free test (computer voices: needs a Mac)
 ```
 
-## Experiments
+## 8. Known problems (4 Dec 2026)
 
-`experiments/phase0/` holds the isolated experiments that shaped the hands-free design (they never touch the
-production code): turn-detection thresholds (`e2`), barge-in (`e3`), the token cost of an always-open microphone (`e4`),
-the safety flag as a tool call (`e1`, `e1d`), and a model of the turn controller checked on every event ordering
-(`e5`). Run them from their folder, e.g.:
+- Can jump to a new topic while the person is still on theirs, and sometimes does not answer the person's own
+  questions (our topic rules and prompt; fixes proposed).
+- After very short words ("okay") a reply can wait 6–7 s (safety check runs twice).
+- English subtitles may spell a name differently each time (the bot itself says it consistently).
+- Not tested yet: real Bengali speakers, background noise, earphones, iPhone, campus Wi-Fi, several users at once.
 
-```bash
-cd experiments/phase0
-../../.venv/bin/python e2_vad_cutoffs.py
-../../.venv/bin/python e5_race.py                # offline, no API calls
-```
+## 9. Where to change things
 
-## Project structure
-
-```
-Chatbot_IE624/
-├── run.sh                      start the server
-├── requirements.txt
-├── .env.example                copy to .env and add your key
-├── interview/
-│   ├── web.py                  FastAPI server: page, push-to-talk API, WebSocket routes (/ws, /ws_live)
-│   ├── web/index.html          the page: orb, live text, captions, panel, hands-free + push-to-talk
-│   ├── session.py              conversation engine: Gemini Live session, checker, topic plan, rules, recovery
-│   ├── handsfree.py            hands-free engine: streaming mic, safety tool call, fast gate, barge-in, Bengali guard
-│   ├── prompts.py              every prompt and fixed sentence (with hand-written captions)
-│   ├── recorder.py             person-only recording + per-answer positions
-│   ├── captions.py             Hindi / English captions for observers
-│   ├── precheck.py, quality.py keyword pre-check (shadow only) and audio-quality helpers
-│   ├── run_interview.py        terminal runner (text or computer voice)
-│   ├── test_edge_cases.py      conversation suites (scenarios/edge_cases.json)
-│   ├── handsfree_test.py, drop_test.py, lang_test.py, caption_timing_test.py, latency_bench.py
-│   ├── precheck_eval.py, precheck_shadow_report.py
-│   └── scenarios/              suite scenarios and labelled safety sentences (fictional)
-└── experiments/phase0/         hands-free design experiments
-```
-
-## Privacy and safety notes
-
-- Only the person's voice is saved, and recordings never leave your machine except as audio sent to the Gemini API.
-- On the free tier, the provider may use inputs to improve its products: use **fictional content only**. Real data
-  collection needs explicit consent, agreed data rules and a paid tier (or your own servers).
-- For danger, the agent plays one fixed sentence word for word. It is not a counsellor or an emergency service.
-- The Bengali wording of the prompts has not yet been reviewed by a native speaker.
-
-## Known limitations
-
-- Natural regional speech is still hard for the voice model: when it does not understand, it asks the person to repeat
-  instead of guessing.
-- Automated tests use computer voices; real rooms, accents and echo are harder.
-- A reply that arrives without a safety flag waits for the fast check (about 4 s); correct, but slower.
+| File | What |
+|---|---|
+| `interview/prompts.py` | Everything the models are told: intro, topics, rules (wording is a placeholder, no native-speaker review yet) |
+| `interview/session.py` | Timing (5-minute question, 10-minute stop), model names and backup models |
+| `interview/handsfree.py` | Hands-free turn-taking, interruptions, safety checks |
+| `interview/web.py` / `interview/web/index.html` | The web server / the page |
